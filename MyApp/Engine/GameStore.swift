@@ -709,6 +709,8 @@ final class GameStore: ObservableObject {
         guard let quest = snapshot.bundle.quests.first(where: { $0.id == id }) else { return }
         // A completed quest stays completed. There is no undo.
         guard quest.status != .completed else { return }
+        // A hand-check row checks on a tap of the row too.
+        if quest.id == DailyContract.questId { return checkOffByHand(id: id, now: now) }
 
         switch quest.verification.method {
         case .timerSession:

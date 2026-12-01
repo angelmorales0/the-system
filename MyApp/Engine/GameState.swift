@@ -862,7 +862,7 @@ struct GameSnapshot: Codable, Equatable {
             day.headerLine = Self.restDayHeader
             day.narrative = ""
         }
-        let screen = HomeBy.ensure(in: DailySteps.ensure(in: ScreenTime.ensure(in: day, now: now), now: now), homeSet: habits.homeSet, minutes: habits.homeByMinutes(on: day.dayKey), now: now)
+        let screen = HomeBy.ensure(in: DailyContract.ensure(in: DailySteps.ensure(in: ScreenTime.ensure(in: day, now: now), now: now), now: now), homeSet: habits.homeSet, minutes: habits.homeByMinutes(on: day.dayKey), now: now)
         let stretch = StretchSplit.today(history: questHistory, dayKey: day.dayKey)
         return PenaltyQuests.ensure(
             in: measured(restDay ? screen : DailyStretch.ensure(in: screen, now: now, day: stretch)),
@@ -888,6 +888,13 @@ struct GameSnapshot: Codable, Equatable {
             let minutes = day.stretches.filter { checks.names.contains($0.name) }.reduce(0) { $0 + $1.minutes }
             let row = copy.quests[index].progress
             copy.quests[index].progress.current = max(row.current, min(minutes, row.target))
+        }
+        // The contract check of today stays on a day that is built again.
+        if let use = evidenceLog.first(where: { $0.dayKey == copy.dayKey && $0.questId == DailyContract.questId }),
+           let index = copy.quests.firstIndex(where: { $0.id == DailyContract.questId && $0.status == .pending }) {
+            copy.quests[index].status = .completed
+            copy.quests[index].progress.current = copy.quests[index].progress.target
+            copy.quests[index].evidence = [use.evidence]
         }
         return copy
     }

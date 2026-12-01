@@ -25,7 +25,7 @@ enum PenaltyRules {
             errors.append("an open penalty must keep the day's own header")
         }
         let ids = missed.bundle.quests.map(\.id)
-        if ids != ["q_2026-10-02_pen", "q_2026-10-02_run", ScreenTime.questId, DailySteps.questId, DailyStretch.questId] {
+        if ids != ["q_2026-10-02_pen", "q_2026-10-02_run", ScreenTime.questId, DailySteps.questId, DailyContract.questId, DailyStretch.questId] {
             errors.append("penalty rows should come above the day's quests, Screen Time, Steps, and Stretching, got \(ids)")
         }
         if PenaltyQuests.rows(in: missed.bundle).first?.progress.target != 30 {

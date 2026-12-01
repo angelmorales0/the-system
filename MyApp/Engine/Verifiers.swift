@@ -188,8 +188,9 @@ extension Quest {
     /// would clear a whole training day with no workout done.
     /// A row the player may check by hand: only rows no service checks. Runs (Strava, Apple Health) and lifts (Hevy)
     /// fill themselves from the data.
+    /// "Rewrite the contract" is the one daily row the player checks by hand: no service can see it.
     var allowsCheckOff: Bool {
-        verification.method.allowsLocalCheckbox
+        verification.method.allowsLocalCheckbox || (id == DailyContract.questId && kind == .daily)
     }
 
     /// Rows the app judges in the background: they are not in the quest list. Their results fill the Systems page.
