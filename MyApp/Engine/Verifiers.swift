@@ -80,6 +80,8 @@ enum VerifierRegistry {
             return HevySetsVerifier()
         case .healthkitWorkout:
             return HealthKitWorkoutVerifier()
+        case .healthkitSteps:
+            return StepsVerifier()
         case .homeBy:
             return IncompleteVerifier(method: method, reason: "Home by updates from your phone's location. It completes when the phone is home at its time.")
         case .screenTimeLimit:

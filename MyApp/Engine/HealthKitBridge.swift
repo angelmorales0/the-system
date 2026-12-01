@@ -86,7 +86,23 @@ final class HealthKitStore {
         let interval = QuestDay.interval(for: day)
         let predicate = HKQuery.predicateForSamples(withStart: interval.start, end: interval.end, options: .strictStartDate)
         guard let workouts = await workoutEvents(predicate: predicate) else { return HealthDaySummary(access: .unreadable, workouts: []) }
-        return HealthDaySummary(access: .requested, workouts: workouts)
+        let steps = await stepTotal(start: interval.start, end: interval.end)
+        return HealthDaySummary(access: .requested, workouts: workouts, steps: steps)
+    }
+
+    /// The steps between `start` and `end`, as the Health app totals them: Health merges the iPhone and the Watch,
+    /// so steps that both counted count once. 0 when Health holds no steps, nil when the read failed.
+    private func stepTotal(start: Date, end: Date) async -> Double? {
+        guard let type = HKQuantityType.quantityType(forIdentifier: .stepCount) else { return nil }
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
+        return await withCheckedContinuation { continuation in
+            let query = HKStatisticsQuery(quantityType: type, quantitySamplePredicate: predicate, options: .cumulativeSum) { _, statistics, error in
+                if let error = error as? HKError, error.code == .errorNoData { return continuation.resume(returning: 0) }
+                guard error == nil else { return continuation.resume(returning: nil) }
+                continuation.resume(returning: statistics?.sumQuantity()?.doubleValue(for: .count()) ?? 0)
+            }
+            store.execute(query)
+        }
     }
 
     func startObservers() {
@@ -262,7 +278,7 @@ final class HealthKitStore {
     /// Everything the app asks to read.
     private static var readTypes: [HKObjectType] {
         var types: [HKObjectType] = sampleTypes
-        let quantities: [HKQuantityTypeIdentifier] = dietaryTypes.map(\.0) + [.activeEnergyBurned, .basalEnergyBurned, .vo2Max, .heartRate]
+        let quantities: [HKQuantityTypeIdentifier] = dietaryTypes.map(\.0) + [.activeEnergyBurned, .basalEnergyBurned, .vo2Max, .heartRate, .stepCount]
         types += quantities.compactMap { HKQuantityType.quantityType(forIdentifier: $0) }
         if let birth = HKObjectType.characteristicType(forIdentifier: .dateOfBirth) {
             types.append(birth)

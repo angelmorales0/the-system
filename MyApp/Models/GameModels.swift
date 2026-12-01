@@ -49,6 +49,8 @@ enum VerificationMethod: String, Codable, CaseIterable, Equatable {
     case stravaActivity = "strava_activity"
     case hevySets = "hevy_sets"
     case healthkitWorkout = "healthkit_workout"
+    /// The day's step count from Apple Health (see `DailySteps`).
+    case healthkitSteps = "healthkit_steps"
     case screenTimeLimit = "screen_time_limit"
     case manualConfirm = "manual_confirm"
     case timerSession = "timer_session"
@@ -136,8 +138,11 @@ struct QuestProgress: Codable, Equatable {
     var target: Double
     var unit: String
 
-    /// Matches the existing row style: `[0/6]`, `[0/10min]`, `[0/150g]`.
+    /// Matches the existing row style: `[0/6]`, `[0/10min]`, `[0/150g]`. Steps group the thousands: `[8,234/15,000]`.
     var bracketLabel: String {
+        if unit == "steps" {
+            return "[\(Self.grouped(current))/\(Self.grouped(target))]"
+        }
         let currentText = Self.figure(current)
         let targetText = Self.figure(target)
         if Self.inlineUnits.contains(unit) {
@@ -147,6 +152,18 @@ struct QuestProgress: Codable, Equatable {
     }
 
     private static let inlineUnits: Set<String> = ["min", "g", "h", "usd", "kcal", "km"]
+
+    /// 15000 → "15,000". Whole numbers only.
+    private static func grouped(_ value: Double) -> String {
+        guard value.isFinite else { return "0" }
+        let digits = String(Int(max(0, value.rounded(.down))))
+        var out = ""
+        for (index, digit) in digits.enumerated() {
+            if index > 0, (digits.count - index) % 3 == 0 { out.append(",") }
+            out.append(digit)
+        }
+        return out
+    }
 
     private static func figure(_ value: Double) -> String {
         guard value.isFinite else { return "0" }

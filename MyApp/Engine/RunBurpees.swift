@@ -107,6 +107,22 @@ enum RunBurpees {
         var started = day
         if let index = started.bundle.quests.firstIndex(where: { $0.id == runId }) { started.bundle.quests[index].progress.current = 20 }
         if started.swapBurpeesToRun(id: runId) == nil { errors.append("a burpee row with reps logged should not switch back") }
+        // A row saved by an older build as 10 sets of 30 keeps its 300-rep target, and the lift set cap never cuts it to 90.
+        var stale = day
+        if let index = stale.bundle.quests.firstIndex(where: { $0.id == runId }) {
+            stale.bundle.quests[index].verification.params["sets"] = .number(10)
+            stale.bundle.quests[index].verification.params["reps"] = .number(30)
+            stale.bundle.quests[index].progress.current = 40
+        }
+        let healed = stale.finished(stale.bundle, catalog: catalog, now: noon).quests.first { $0.id == runId }
+        if healed?.progress.target != 300 || healed?.progress.current != 40 || healed?.progress.bracketLabel != "[40/300]" {
+            errors.append("an old 10×30 burpee row should read [40/300] after a rebuild, got \(String(describing: healed?.progress.bracketLabel))")
+        }
+        var cut = stale.bundle
+        if let index = cut.quests.firstIndex(where: { $0.id == runId }) { cut.quests[index].progress.target = 90 }
+        if stale.finished(cut, catalog: catalog, now: noon).quests.first(where: { $0.id == runId })?.progress.target != 300 {
+            errors.append("a burpee row already cut to 90 should get its 300 back")
+        }
         // Burpees count for one row: a burpee penalty keeps the run a run.
         var owed = back
         PenaltyQuests.choiceOverride = .burpees
@@ -159,9 +175,16 @@ extension GameSnapshot {
     }
 
     /// A day that is built again keeps its burpee rows: the planner writes the runs again with the same ids.
+    /// An open burpee row saved by an older build (10 sets of 30, or cut to 90 reps by the lift set cap) gets the
+    /// 300-rep target back and keeps its logged reps.
     func keepingBurpeeSwaps(_ bundle: QuestBundle) -> QuestBundle {
-        guard let swap = burpeeSwap, swap.dayKey == bundle.dayKey else { return bundle }
         var copy = bundle
+        for index in copy.quests.indices where RunBurpees.isBurpeeRow(copy.quests[index]) && copy.quests[index].status != .completed {
+            let logged = copy.quests[index].progress.current
+            copy.quests[index].verification = RunBurpees.burpees(from: copy.quests[index]).verification
+            copy.quests[index].progress = QuestProgress(current: min(logged, Double(RunBurpees.reps)), target: Double(RunBurpees.reps), unit: "reps")
+        }
+        guard let swap = burpeeSwap, swap.dayKey == bundle.dayKey else { return copy }
         for run in swap.runs {
             guard let index = copy.quests.firstIndex(where: { $0.id == run.id }), RunBurpees.canSwap(copy.quests[index]) else { continue }
             copy.quests[index] = RunBurpees.burpees(from: copy.quests[index])

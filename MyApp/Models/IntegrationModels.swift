@@ -53,6 +53,8 @@ enum HealthAccess: String, Codable, Equatable {
 struct HealthDaySummary: Equatable {
     var access: HealthAccess
     var workouts: [WorkoutEvent]
+    /// The quest day's step count, as the Health app totals it. Nil when it was not read.
+    var steps: Double? = nil
 
     static let unavailable = HealthDaySummary(access: .unavailable, workouts: [])
 }
