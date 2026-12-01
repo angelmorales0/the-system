@@ -66,6 +66,8 @@ struct SystemView: View {
 
             Spacer(minLength: 16)
             TacticalQuestBox(done: goalsDone.done, total: goalsDone.total) { goalList }
+            ScreenTimePanel(day: store.snapshot.screenTimeToday)
+                .padding(.top, 14)
             questFooter
         }
     }
@@ -456,6 +458,78 @@ private enum GoalRow: Identifiable {
         case .quest(let quest): quest.id
         case .lifts: "gym_lifts"
         }
+    }
+}
+
+/// Today's screen time on the main screen: the phone against its 2 h line, then work and the day's total.
+/// The phone bar and figure turn red past 2 h. Only the total limit can fail the hidden Screen Time quest.
+private struct ScreenTimePanel: View {
+    let day: ScreenTimeDay
+
+    private var phoneCap: Int { ScreenTime.phoneCapMinutes }
+    private var phoneTint: Color { day.phoneOver ? QuestLight.penalty : QuestLight.cyan }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("[ SCREEN TIME ]")
+                Spacer()
+                Text(day.phoneMeasured ? "\(ScreenTime.clock(day.phoneMinutes)) / \(ScreenTime.clock(phoneCap))" : "-- / \(ScreenTime.clock(phoneCap))")
+                    .monospacedDigit()
+                    .foregroundStyle(day.phoneOver ? QuestLight.penalty : SystemTheme.muted)
+            }
+            .font(TacticalIntro.mono)
+            .tracking(2)
+            .foregroundStyle(SystemTheme.muted)
+
+            HStack(spacing: 10) {
+                Text("Phone")
+                    .foregroundStyle(day.phoneOver ? QuestLight.penalty : QuestLight.ink)
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(QuestLight.ink.opacity(0.12))
+                        Rectangle()
+                            .fill(phoneTint)
+                            .frame(width: proxy.size.width * min(Double(day.phoneMinutes) / Double(max(phoneCap, 1)), 1))
+                            .shadow(color: phoneTint.opacity(0.7), radius: 4)
+                    }
+                }
+                .frame(height: 4)
+                if day.phoneOver {
+                    Text("+\(ScreenTime.clock(day.phoneMinutes - phoneCap))")
+                        .monospacedDigit()
+                        .foregroundStyle(QuestLight.penalty)
+                }
+            }
+            .font(.subheadline)
+            .frame(minHeight: 24)
+
+            HStack(spacing: 14) {
+                figure("Work", day.workMinutes, day.workCap, over: day.workOver, measured: day.workMeasured)
+                figure("Total", day.totalMinutes, day.cap, over: day.totalMinutes >= day.cap, measured: day.hasReading)
+                Spacer(minLength: 0)
+            }
+            .font(.caption.monospacedDigit())
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 12)
+        .overlay { Rectangle().stroke((day.phoneOver ? QuestLight.penalty : QuestLight.cyan).opacity(0.25), lineWidth: 0.5) }
+        .shadow(color: (day.phoneOver ? QuestLight.penalty : QuestLight.cyan).opacity(0.5), radius: 5)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Screen time")
+        .accessibilityValue(accessibilityText)
+        .accessibilityIdentifier("screenTimePanel")
+    }
+
+    private func figure(_ name: String, _ minutes: Int, _ cap: Int, over: Bool, measured: Bool) -> some View {
+        Text(measured ? "\(name) \(ScreenTime.clock(minutes))/\(ScreenTime.clock(cap))" : "\(name) --/\(ScreenTime.clock(cap))")
+            .foregroundStyle(over ? QuestLight.penalty : QuestLight.ink.opacity(0.75))
+    }
+
+    private var accessibilityText: String {
+        guard day.phoneMeasured else { return "Phone not measured yet. Limit \(phoneCap / 60) hours." }
+        let phone = "Phone \(day.phoneMinutes) minutes of \(phoneCap)"
+        return day.phoneOver ? "\(phone), over the 2 hour limit" : phone
     }
 }
 

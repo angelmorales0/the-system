@@ -24,7 +24,8 @@ enum ScreenTime {
     static let graceMinutes = 30
     static var failAfterMinutes: Int { totalCapMinutes + graceMinutes }
     static let workCapMinutes = 420
-    static let phoneCapMinutes = 90
+    /// The phone's own line: 2 h a day. Past it the phone time shows red. It never fails the quest.
+    static let phoneCapMinutes = 120
 
     static func quest(mode: QuestMode, now: Date) -> Quest {
         Quest(
@@ -528,6 +529,14 @@ enum ScreenTimeRules {
         exact.workMinutes = 420
         exact.phoneMinutes = 90
         exact.overlapMinutes = 0
+        // The phone line is 2 h: 120 minutes stays normal, 121 is red. Red never fails the quest by itself.
+        var phoneLine = ScreenTimeDay(dayKey: "x")
+        phoneLine.phoneMinutes = 120
+        let atLine = phoneLine.phoneOver
+        phoneLine.phoneMinutes = 121
+        if atLine || !phoneLine.phoneOver || phoneLine.fails {
+            errors.append("the phone line should turn red after 2 h and not fail the quest")
+        }
         if exact.workOver || exact.phoneOver || exact.overTotal || !exact.atCap {
             errors.append("7 h work and 1.5 h phone should be inside both sub-caps and the grace")
         }
