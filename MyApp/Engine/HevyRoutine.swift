@@ -246,7 +246,8 @@ enum HevyRoutine {
                 "exercise_template_id": .string(exercise.templateId ?? ""),
                 "superset_id": .null,
                 "rest_seconds": .null,
-                "notes": exercise.note.map(JSONValue.string) ?? .null,
+                // No notes in Hevy: the routine holds only the exercises and their sets.
+                "notes": .null,
                 "sets": .array(exercise.sets.map { set in
                     let range = set.repsLow != nil && set.repsLow != set.repsHigh
                     var fields: [String: JSONValue] = [
@@ -266,16 +267,11 @@ enum HevyRoutine {
         }
         var routine: [String: JSONValue] = [
             "title": .string(plan.title),
-            "notes": .string(notes(plan)),
+            "notes": .string(""),
             "exercises": .array(exercises),
         ]
         if create { routine["folder_id"] = .null }
         return .object(["routine": .object(routine)])
-    }
-
-    static func notes(_ plan: Plan) -> String {
-        let base = "Written by The System. It changes with the day's quests."
-        return plan.unknown.isEmpty ? base : base + " Not found in Hevy: " + plan.unknown.joined(separator: ", ") + "."
     }
 
     /// Changes when the routine Hevy should hold changes.
