@@ -1,10 +1,10 @@
 import Foundation
 
-/// The day's 10K Run can be done as 300 burpees instead, logged in Hevy. The player picks it under the run row.
+/// The day's 10K Run can be done as 333 burpees instead, logged in Hevy. The player picks it under the run row.
 ///
 /// The row keeps its id, so rebuilds, the day's record, and the no-gym rules still see one workout row. While it is
-/// burpees it is a Hevy rep row ("Burpee", 300 reps in any number of sets), and the day's Hevy routine holds it as
-/// one set of 300. The swap icon on the row brings the run back while no burpee is logged.
+/// burpees it is a Hevy rep row ("Burpee", 333 reps in any number of sets), and the day's Hevy routine holds it as
+/// one set of 333. The swap icon on the row brings the run back while no burpee is logged.
 /// Burpees count for one row only: a day whose penalty is burpees keeps its run, and the other way round.
 struct BurpeeSwap: Codable, Equatable {
     var dayKey: String
@@ -13,8 +13,8 @@ struct BurpeeSwap: Codable, Equatable {
 }
 
 enum RunBurpees {
-    static let reps = 300
-    static let title = "300 Burpees"
+    static let reps = 333
+    static let title = "\(reps) Burpees"
     static let routineSets = 1
     /// The param that marks a burpee row made from a run.
     static let markKey = "replacesRun"
@@ -69,11 +69,11 @@ enum RunBurpees {
             return copy.id
         }() else { return ["no run row"] }
 
-        // The swap: same id, a Hevy rep row of 300 burpees, and the run is kept for a switch back.
+        // The swap: same id, a Hevy rep row of 333 burpees, and the run is kept for a switch back.
         if day.swapRunToBurpees(id: runId) != nil { errors.append("an open 10K should become burpees") }
         guard let row = day.bundle.quests.first(where: { $0.id == runId }) else { return errors + ["the swapped row should keep its id"] }
-        if !isBurpeeRow(row) || row.progress.target != 300 || row.verification.params["exercise"]?.stringValue != "Burpee" {
-            errors.append("the swapped row should be 300 Hevy burpees, got \(row.title) \(row.verification.params)")
+        if !isBurpeeRow(row) || row.progress.target != 333 || row.verification.params["exercise"]?.stringValue != "Burpee" {
+            errors.append("the swapped row should be 333 Hevy burpees, got \(row.title) \(row.verification.params)")
         }
         if TrainingDay.isStrength(row) || !TrainingDay.isExercise(row) {
             errors.append("a burpee row should stay an exercise row but not a lift")
@@ -83,20 +83,20 @@ enum RunBurpees {
         if rebuilt.quests.first(where: { $0.id == runId }).map({ isBurpeeRow($0) }) != true { errors.append("a rebuilt day should keep the burpees") }
         let plan = HevyRoutine.plan(for: day.bundle, history: [], templates: ["burpee": "T1"])
         let burpee = plan?.exercises.first { $0.name == "Burpee" }
-        if burpee?.templateId != "T1" || burpee?.sets.count != 1 || burpee?.sets.first?.repsLow != 300 {
-            errors.append("the Hevy routine should hold one set of 300 burpees, got \(String(describing: burpee))")
+        if burpee?.templateId != "T1" || burpee?.sets.count != 1 || burpee?.sets.first?.repsLow != 333 {
+            errors.append("the Hevy routine should hold one set of 333 burpees, got \(String(describing: burpee))")
         }
-        // 300 reps in Hevy, in any sets, complete the row.
+        // 333 reps in Hevy, in any sets, complete the row.
         var hevy = DayIntegrationSnapshot.empty(dayKey: day.bundle.dayKey)
         hevy.hevy = HevyDayReading(available: true, configured: true, reason: "", dayKey: day.bundle.dayKey, workouts: [
             HevyWorkout(id: "w1", title: "Workout", start: noon, end: noon.addingTimeInterval(1800), exercises: [
-                HevyExercise(title: "Burpee", templateId: "T1", sets: [120, 100, 80].map { HevySet(type: "normal", reps: $0) }),
+                HevyExercise(title: "Burpee", templateId: "T1", sets: [120, 100, 113].map { HevySet(type: "normal", reps: $0) }),
             ]),
         ])
         let context = VerificationContext(now: noon.addingTimeInterval(3600), dayKey: day.bundle.dayKey, assignedAt: noon, manualConfirmsToday: 0,
                                           timerElapsedSec: nil, userConfirmed: false, integrations: hevy)
         if case .completed = HevySetsVerifier().evaluate(quest: row, context: context) {} else {
-            errors.append("300 burpees in Hevy should complete the row")
+            errors.append("333 burpees in Hevy should complete the row")
         }
         // The switch back gives the run as it was.
         var back = day
@@ -107,7 +107,7 @@ enum RunBurpees {
         var started = day
         if let index = started.bundle.quests.firstIndex(where: { $0.id == runId }) { started.bundle.quests[index].progress.current = 20 }
         if started.swapBurpeesToRun(id: runId) == nil { errors.append("a burpee row with reps logged should not switch back") }
-        // A row saved by an older build as 10 sets of 30 keeps its 300-rep target, and the lift set cap never cuts it to 90.
+        // A row saved by an older build as 10 sets of 30 gets the 333-rep target, and the lift set cap never cuts it to 90.
         var stale = day
         if let index = stale.bundle.quests.firstIndex(where: { $0.id == runId }) {
             stale.bundle.quests[index].verification.params["sets"] = .number(10)
@@ -115,13 +115,13 @@ enum RunBurpees {
             stale.bundle.quests[index].progress.current = 40
         }
         let healed = stale.finished(stale.bundle, catalog: catalog, now: noon).quests.first { $0.id == runId }
-        if healed?.progress.target != 300 || healed?.progress.current != 40 || healed?.progress.bracketLabel != "[40/300]" {
-            errors.append("an old 10×30 burpee row should read [40/300] after a rebuild, got \(String(describing: healed?.progress.bracketLabel))")
+        if healed?.progress.target != 333 || healed?.progress.current != 40 || healed?.progress.bracketLabel != "[40/333]" {
+            errors.append("an old 10×30 burpee row should read [40/333] after a rebuild, got \(String(describing: healed?.progress.bracketLabel))")
         }
         var cut = stale.bundle
         if let index = cut.quests.firstIndex(where: { $0.id == runId }) { cut.quests[index].progress.target = 90 }
-        if stale.finished(cut, catalog: catalog, now: noon).quests.first(where: { $0.id == runId })?.progress.target != 300 {
-            errors.append("a burpee row already cut to 90 should get its 300 back")
+        if stale.finished(cut, catalog: catalog, now: noon).quests.first(where: { $0.id == runId })?.progress.target != 333 {
+            errors.append("a burpee row already cut to 90 should get its 333 back")
         }
         // Burpees count for one row: a burpee penalty keeps the run a run.
         var owed = back
@@ -147,7 +147,7 @@ private extension QuestBundle {
 }
 
 extension GameSnapshot {
-    /// Turns the open 10K Run `id` into 300 burpees. Nil when done, else the reason it did not change.
+    /// Turns the open 10K Run `id` into 333 burpees. Nil when done, else the reason it did not change.
     mutating func swapRunToBurpees(id: String) -> String? {
         guard let index = bundle.quests.firstIndex(where: { $0.id == id }), RunBurpees.canSwap(bundle.quests[index]) else {
             return "Only an open 10K Run with no km logged can become burpees."
@@ -175,14 +175,23 @@ extension GameSnapshot {
     }
 
     /// A day that is built again keeps its burpee rows: the planner writes the runs again with the same ids.
-    /// An open burpee row saved by an older build (10 sets of 30, or cut to 90 reps by the lift set cap) gets the
-    /// 300-rep target back and keeps its logged reps.
+    /// An open burpee row saved by an older build (300 reps, 10 sets of 30, or cut to 90 reps by the lift set cap) gets
+    /// today's rep target and title, and keeps its logged reps.
     func keepingBurpeeSwaps(_ bundle: QuestBundle) -> QuestBundle {
         var copy = bundle
         for index in copy.quests.indices where RunBurpees.isBurpeeRow(copy.quests[index]) && copy.quests[index].status != .completed {
             let logged = copy.quests[index].progress.current
             copy.quests[index].verification = RunBurpees.burpees(from: copy.quests[index]).verification
+            copy.quests[index].title = RunBurpees.title
             copy.quests[index].progress = QuestProgress(current: min(logged, Double(RunBurpees.reps)), target: Double(RunBurpees.reps), unit: "reps")
+        }
+        // An open burpee penalty saved before 333 takes today's count too.
+        for index in copy.quests.indices where PenaltyQuests.isBurpees(copy.quests[index]) && copy.quests[index].status != .completed {
+            let target = Double(PenaltyQuests.burpeeReps)
+            copy.quests[index].title = PenaltyQuests.burpeeTitle
+            copy.quests[index].verification.params["totalReps"] = .number(target)
+            copy.quests[index].progress.target = target
+            copy.quests[index].progress.current = min(copy.quests[index].progress.current, target)
         }
         guard let swap = burpeeSwap, swap.dayKey == bundle.dayKey else { return copy }
         for run in swap.runs {

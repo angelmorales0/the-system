@@ -22,7 +22,7 @@ enum PenaltyDecay {
     static let fastBeat = 1.2
 
     static let threatEnding = "Run 10 km and ensure your safety."
-    static let burpeeEnding = "Do 300 burpees and ensure your safety."
+    static let burpeeEnding = "Do \(PenaltyQuests.burpeeReps) burpees and ensure your safety."
     static let threatMaxCharacters = 160
 
     /// The screen's two sentences: the day's fault from `DailyLines.threats`, then the run, or the burpees.

@@ -387,7 +387,7 @@ struct SystemView: View {
                             .tracking(1)
                     }
                     Text(quest.title)
-                    // The day's 10K Run and its 300 burpees swap with one icon, while nothing is logged on the row.
+                    // The day's 10K Run and its 333 burpees swap with one icon, while nothing is logged on the row.
                     // It is its own button: a tap on it swaps and does not open the row.
                     if RunBurpees.canSwap(quest) || RunBurpees.canSwapBack(quest) {
                         RunSwapButton(quest: quest)

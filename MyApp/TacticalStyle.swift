@@ -193,7 +193,7 @@ struct TacticalLog: View {
     }
 }
 
-/// A small square with an up-and-down swap arrow, after the run title: the 10K Run becomes 300 burpees, or the burpees the run.
+/// A small square with an up-and-down swap arrow, after the run title: the 10K Run becomes 333 burpees, or the burpees the run.
 /// It shows only while nothing is logged on the row, so a tap can always be undone with a second tap.
 struct RunSwapButton: View {
     @EnvironmentObject private var store: GameStore

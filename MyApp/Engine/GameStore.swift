@@ -263,7 +263,7 @@ final class GameStore: ObservableObject {
     }
 
     /// From the penalty screen: one token ends the open penalty. The cleared cue plays from the flag change.
-    /// "Unable to go outside": the open Penalty 10K becomes 300 burpees, checked in Hevy. Then it checks Hevy at once.
+    /// "Unable to go outside": the open Penalty 10K becomes 333 burpees, checked in Hevy. Then it checks Hevy at once.
     func swapPenaltyToBurpees(now: Date = .now) {
         guard !startedNewDay(now: now) else { return }
         let swapped = PenaltyQuests.swapToBurpees(in: snapshot.bundle, now: now)
@@ -277,7 +277,7 @@ final class GameStore: ObservableObject {
         refreshForToday(now: now)
     }
 
-    /// The day's 10K Run becomes 300 burpees, or the burpees become the run again. The routine in Hevy follows.
+    /// The day's 10K Run becomes 333 burpees, or the burpees become the run again. The routine in Hevy follows.
     func setRunAsBurpees(id: String, _ burpees: Bool, now: Date = .now) {
         guard !startedNewDay(now: now) else { return }
         var next = snapshot
