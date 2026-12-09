@@ -29,17 +29,17 @@ enum StretchSplit {
         var minutes: Double { stretches.reduce(0) { $0 + $1.minutes } }
     }
 
-    /// One routine every day, with every stretch of the old rotation: 1 set of 60 s each, per side where it applies.
+    /// One routine every day: 2 sets of 60 s of each stretch, per side where it applies. 30 minutes.
     static let everyDay = Day(id: "daily_all", name: "Full Stretch", stretches: [
-        Stretch(name: "Couch Stretch", sets: 1, perSide: true),
-        Stretch(name: "Half Split Stretch", sets: 1, perSide: true),
-        Stretch(name: "Frog Stretch", sets: 1, perSide: false),
-        Stretch(name: "Pancake Stretch", sets: 1, perSide: false),
-        Stretch(name: "Middle Split Stretch", sets: 1, perSide: false),
-        Stretch(name: "Bent Knee Calf Stretch", sets: 1, perSide: true),
-        Stretch(name: "Towel Shoulder Stretch", sets: 1, perSide: true),
-        Stretch(name: "90/90 Hip Stretch", sets: 1, perSide: true),
-        Stretch(name: "Pigeon Pose", sets: 1, perSide: true),
+        Stretch(name: "Couch Stretch", sets: 2, perSide: true),
+        Stretch(name: "Hamstring Stretch", sets: 2, perSide: true),
+        Stretch(name: "Frog Stretch", sets: 2, perSide: false),
+        Stretch(name: "Pancake Stretch", sets: 2, perSide: false),
+        Stretch(name: "Middle Split Stretch", sets: 2, perSide: false),
+        Stretch(name: "Bent Knee Calf Stretch", sets: 2, perSide: true),
+        Stretch(name: "Towel Shoulder Stretch", sets: 2, perSide: true),
+        Stretch(name: "90/90 Hip Stretch", sets: 2, perSide: true),
+        Stretch(name: "Pigeon Pose", sets: 2, perSide: true),
     ])
 
     /// The days the app uses. Stretching is the same every day.
@@ -99,12 +99,13 @@ enum StretchSplit {
 
     static func check() -> [String] {
         var errors: [String] = []
-        if everyDay.minutes != 15 || everyDay.stretches.count != 9 {
-            errors.append("the daily stretch should hold all 9 stretches in 15 minutes, got \(everyDay.stretches.count) in \(everyDay.minutes)")
+        if everyDay.minutes != 30 || everyDay.stretches.count != 9 || everyDay.stretches.contains(where: { $0.sets != 2 }) {
+            errors.append("the daily stretch should hold 9 stretches of 2 sets in 30 minutes, got \(everyDay.stretches.count) in \(everyDay.minutes)")
         }
-        let names = Set(retired.flatMap(\.stretches).map(\.name))
+        // Every stretch of the old rotation, with the hamstring stretch in place of the half split.
+        let names = Set(retired.flatMap(\.stretches).map(\.name)).subtracting(["Half Split Stretch"]).union(["Hamstring Stretch"])
         if names != Set(everyDay.stretches.map(\.name)) {
-            errors.append("the daily stretch should hold every stretch of the old rotation")
+            errors.append("the daily stretch should hold every old stretch, with Hamstring Stretch for Half Split Stretch")
         }
         for stretch in rotation.flatMap(\.stretches) {
             if !StretchTime.isStretchExercise(stretch.name) { errors.append("\(stretch.name) should count as a stretch") }
