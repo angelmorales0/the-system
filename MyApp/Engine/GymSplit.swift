@@ -4,14 +4,14 @@ import Foundation
 /// Sets: 2 for each exercise while the player gets back into lifting. Squats, lateral raises, and curls keep 3,
 /// and pull-ups keep 4, 4, and 3. The player can change the sets and mark a row optional in the app (`SplitEdit`).
 /// Overhead press and bench press come once each, heavy. Chest and triceps get support work on Lower Day.
-/// Dead hangs come on every day but Bench Day (Squat, Press, Lower, and Arms Day) for grip. The farmer's walk left
-/// Lower Day on 2026-11-18: Hevy logs it as distance, so its timed row could never fill.
+/// Dead hangs come on Squat, Press, and Arms Day for grip. Lower Day has the farmer's walk for grip: it came back on
+/// 2026-12-08, now that a distance set in Hevy fills one set of a timed row.
 /// Lateral raises and curls, the current focus, come 3 times a rotation (Bench, Press, and Arms Day), never on a leg day.
 /// Pull-ups, the main goal (20 strict reps), also come 3 times, each with its own job: volume on Bench Day,
 /// weighted strength on Press Day, and a max-effort set on Arms Day. Squats come once, heavy.
-/// Rows come once. The deadlift left the split: Lower Day keeps its hamstring, hip, chest, triceps, and grip work.
+/// Rows come once. The deadlift came back on 2026-12-08 as Lower Day's heavy lift, in place of the Romanian deadlift.
 /// Pistol squats and handstand push-ups are optional rows, done at home on a good day: one per day at most.
-/// Eight support exercises score no STR target: calf raises on Squat Day for the running; Romanian deadlift,
+/// Seven support exercises score no STR target: calf raises on Squat Day for the running;
 /// incline dumbbell press, skull crushers, and a lying leg curl on Lower Day for hamstrings, chest, and triceps;
 /// face pulls on Arms Day for the shoulders; and hip adduction and abduction on both lower days.
 /// Toes-to-bar comes once, on Arms Day, to make room.
@@ -126,9 +126,9 @@ enum GymSplit {
 
     /// Was Deadlift Day. The id stays "deadlift", so the saved days and goals still find it.
     static let deadlift = Day(id: "deadlift", name: "Lower Day", focus: "Lower body: hamstrings and hips, plus chest, triceps, and grip", lowerBody: true, exercises: [
-        // The hinge first, while fresh. Lying leg curls later train the knee-flexion side of the hamstrings.
-        support("Romanian Deadlift", 2, 8...10, muscle: "Hamstrings", aliases: ["romanian deadlift", "rdl"],
-                note: "Hamstrings and glutes for the running. Moderate weight, 2-3 reps in reserve; this is not a heavy deadlift."),
+        // The heavy hinge first, while fresh. Lying leg curls later train the knee-flexion side of the hamstrings.
+        lift("Deadlift", .main, 2, 3...5, target: StrengthLevel.deadlift.category, aliases: StrengthLevel.deadlift.aliases,
+             note: "Conventional deadlift. One top set at about RPE 8, then a back-off set. Brace hard; stop before form breaks."),
         // Chest and triceps, three days before the next Bench Day, with Arms Day (no pressing) between.
         support("Incline Bench Press", 2, 8...12, muscle: "Chest", aliases: ["incline bench press", "incline dumbbell press"],
                 note: "Dumbbells, 30-45° incline. Upper chest, which the flat bench misses. 1-2 reps in reserve."),
@@ -137,7 +137,8 @@ enum GymSplit {
         support("Lying Leg Curl", 2, 8...12, muscle: "Hamstrings", aliases: ["lying leg curl", "seated leg curl", "leg curl", "nordic hamstring curl", "nordic curl"],
                 note: "Knee-flexion hamstring work, which the hinge lifts miss. Runners need it to protect the hamstrings."),
     ] + hipRows + [
-        hold("Dead Hang", 2, seconds: 60, target: "Dead hang", aliases: StrengthLevel.hangAliases),
+        // Hevy logs the walk as distance: each distance set fills one 60 s set.
+        hold("Farmers Walk", 2, seconds: 60, target: "Farmer's carry", aliases: StrengthLevel.farmerAliases),
     ])
 
     static let arms = Day(id: "arms", name: "Arms Day", focus: "Pull-ups first while fresh, then side delts, biceps, grip, and core. No pressing", lowerBody: false, exercises: [
@@ -253,6 +254,7 @@ enum GymSplit {
         ("Biceps", StrengthLevel.curl.aliases),
         ("Triceps", ["skullcrusher", "skull crusher", "lying triceps extension"]),
         ("Quads", StrengthLevel.squat.aliases + StrengthLevel.bulgarianSplitSquat.aliases + StrengthLevel.pistolAliases),
+        ("Posterior chain", StrengthLevel.deadlift.aliases),
         ("Hamstrings", ["romanian deadlift", "rdl", "lying leg curl", "seated leg curl", "leg curl", "nordic hamstring curl", "nordic curl"]),
         ("Calves", ["standing calf raise", "calf raise", "seated calf raise"]),
         ("Adductors", ["hip adduction"]),
@@ -436,14 +438,14 @@ enum GymSplit {
     }
 
     /// Takes a row the split no longer has off a day that was saved before the split changed.
-    /// The light squat and then the deadlift left Deadlift Day, which is Lower Day now; a saved day still had their rows.
+    /// The light squat left Deadlift Day, which is Lower Day now; a saved day still had its row.
     /// A row with sets done stays. A saved day under the old name gets the new name.
     static func withoutOldRows(_ bundle: QuestBundle) -> QuestBundle {
         guard bundle.headerLine == deadlift.name || oldNames[bundle.headerLine] == deadlift.id else { return bundle }
         var copy = bundle
         copy.headerLine = deadlift.name
         // The planner writes its own ids and names ("Squat (Barbell)"), so the exercise decides, not the id.
-        let gone = Set((StrengthLevel.squat.aliases + ["Squat", "Deadlift"]).map(StrengthLevel.normalizedName))
+        let gone = Set((StrengthLevel.squat.aliases + ["Squat"]).map(StrengthLevel.normalizedName))
         copy.quests.removeAll {
             guard $0.verification.method == .hevySets, !$0.id.hasSuffix("_goal"),
                   let exercise = $0.verification.params["exercise"]?.stringValue else { return false }
@@ -515,10 +517,9 @@ enum GymSplit {
         }
         let catalog = FallbackCatalog.bundled()
 
-        // Every exercise trains a real STR target, and every STR target is in the split but the farmer's carry,
-        // which left Lower Day on 2026-11-18 (Hevy logs it as distance), and the one-arm dead hang, added on 2026-12-08.
-        // They stay level targets, done off the split.
-        let offSplit: Set<String> = ["Farmer's carry", StrengthLevel.oneArmHangCategory]
+        // Every exercise trains a real STR target, and every STR target is in the split but the one-arm dead hang,
+        // added on 2026-12-08. It stays a level target, done off the split.
+        let offSplit: Set<String> = [StrengthLevel.oneArmHangCategory]
         let targets = Set(StrengthLevel.evaluate(workouts: [], now: now).requirements.map(\.category)).subtracting(offSplit)
         let trained = Set(rotation.flatMap { $0.exercises.filter { !$0.support }.map(\.target) })
         if !trained.isSubset(of: targets) || trained != targets {
@@ -548,9 +549,9 @@ enum GymSplit {
         // Days a rotation that train each target. The focus targets come 3 times; the hardest lifts once.
         let expectedDays: [String: Int] = [
             "Lateral raise": 3, "Dumbbell curl": 3, "Toes-to-bar": 1,
-            "Pull-ups": 3, "Dead hang": 4, "Squat": 1, "Overhead press": 1, "Barbell row": 1,
+            "Pull-ups": 3, "Dead hang": 3, "Squat": 1, "Overhead press": 1, "Barbell row": 1,
             "Bench press": 1, "Weighted dips": 1, "Handstand push-ups": 1,
-            "Bulgarian split squat": 1, "Pistol squats": 1,
+            "Bulgarian split squat": 1, "Pistol squats": 1, "Farmer's carry": 1, "Deadlift": 1,
         ]
         for target in targets {
             let count = rotation.filter { day in day.exercises.contains { $0.target == target } }.count
@@ -629,8 +630,8 @@ enum GymSplit {
         // Support exercises: a hinge and a knee-flexion hamstring lift on different days, face pulls, and calf raises.
         let supportDays = rotation.flatMap { day in day.exercises.filter(\.support).map { "\(day.id): \($0.exercise)" } }
         if supportDays != ["squat: Standing Calf Raise", "squat: Hip Adduction", "squat: Hip Abduction",
-                           "deadlift: Romanian Deadlift", "deadlift: Incline Bench Press", "deadlift: Skullcrusher", "deadlift: Lying Leg Curl", "deadlift: Hip Adduction", "deadlift: Hip Abduction", "arms: Face Pull"] {
-            errors.append("support exercises should be calf raises and the hip rows on Squat Day; RDL, incline press, skull crushers, leg curls, and the hip rows on Lower Day; face pulls on Arms Day, got \(supportDays)")
+                           "deadlift: Incline Bench Press", "deadlift: Skullcrusher", "deadlift: Lying Leg Curl", "deadlift: Hip Adduction", "deadlift: Hip Abduction", "arms: Face Pull"] {
+            errors.append("support exercises should be calf raises and the hip rows on Squat Day; incline press, skull crushers, leg curls, and the hip rows on Lower Day; face pulls on Arms Day, got \(supportDays)")
         }
         if rotation.flatMap(\.exercises).contains(where: { $0.support && targets.contains($0.target) }) {
             errors.append("a support exercise must not claim an STR target")
@@ -660,11 +661,12 @@ enum GymSplit {
             errors.append("a yellow day should keep the split's sets and set no weight, got \(yellow.quests.map(\.title))")
         }
         let lower = apply(deadlift, to: catalog.makeBundle(mode: .performanceTraining, band: .green, dayKey: "2026-10-05", now: now), now: now)
-        if lower.headerLine != "Lower Day" || lower.quests.contains(where: { ($0.verification.params["exercise"]?.stringValue ?? "").hasPrefix("Deadlift") }) {
-            errors.append("Lower Day should have no deadlift, got \(lower.quests.map(\.title))")
+        if lower.headerLine != "Lower Day" || lower.quests.filter({ $0.verification.params["exercise"]?.stringValue == "Deadlift" }).count != 1
+            || lower.quests.contains(where: { ($0.verification.params["exercise"]?.stringValue ?? "").hasPrefix("Romanian") }) {
+            errors.append("Lower Day should have one deadlift and no Romanian deadlift, got \(lower.quests.map(\.title))")
         }
-        if lower.quests.first(where: { $0.title.hasPrefix("Dead Hang") })?.verification.params["minDurationSec"]?.doubleValue != 120
-            || lower.quests.contains(where: { $0.title.hasPrefix("Farmers Walk") }) {
+        if lower.quests.first(where: { $0.title.hasPrefix("Farmers Walk") })?.verification.params["minDurationSec"]?.doubleValue != 120
+            || lower.quests.contains(where: { $0.title.hasPrefix("Dead Hang") }) {
             errors.append("a timed exercise should check total seconds")
         }
 
@@ -696,8 +698,9 @@ enum GymSplit {
                 }
             }
         }
-        if rotation.flatMap(\.exercises).contains(where: { StrengthLevel.normalizedName($0.exercise) == "deadlift" }) {
-            errors.append("the split should have no deadlift")
+        if rotation.flatMap(\.exercises).filter({ StrengthLevel.normalizedName($0.exercise) == "deadlift" }).count != 1
+            || !deadlift.exercises.contains(where: { $0.exercise == "Deadlift" }) {
+            errors.append("the split should have one deadlift, on Lower Day")
         }
         // An edit changes the sets inside the limit and marks a row optional; the day keeps its other rows.
         let edits = [editKey(day: "arms", exercise: "Face Pull"): SplitEdit(sets: 3, optional: true),
@@ -749,13 +752,12 @@ enum GymSplit {
             errors.append("today's split day should carry the edits")
         }
 
-        // A day saved as Deadlift Day: it is Lower Day now, and its untouched deadlift row goes.
+        // A day saved as Deadlift Day: it is Lower Day now, and keeps its deadlift row.
         var saved = apply(deadlift, to: catalog.makeBundle(mode: .performanceTraining, band: .green, dayKey: "2026-10-05", now: now), now: now)
         let clean = saved
         saved.headerLine = "Deadlift Day"
-        saved.quests.insert(quest(for: lift("Deadlift", .main, 3, 1...5, target: "Deadlift", aliases: []), dayKey: "2026-10-05", now: now), at: 0)
         if withoutOldRows(saved) != clean || day(named: "Deadlift Day")?.id != "deadlift" {
-            errors.append("a saved Deadlift Day should become Lower Day without its deadlift row")
+            errors.append("a saved Deadlift Day should become Lower Day and keep its deadlift row")
         }
 
         // Muscle groups: every split exercise has one, and the same-group rows match.
@@ -763,8 +765,9 @@ enum GymSplit {
             errors.append("\(exercise.exercise) should have a muscle group")
         }
         if muscle(of: "Incline Bench Press (Dumbbell)") != "Chest" || muscle(of: "Bench Press") != "Chest"
-            || muscle(of: "Lateral Raise") != muscle(of: "Face Pull") || muscle(of: "Lat Pulldown") != nil || muscle(of: "Deadlift") != nil {
-            errors.append("the muscle groups should join incline and flat bench, and lateral raises with face pulls")
+            || muscle(of: "Lateral Raise") != muscle(of: "Face Pull") || muscle(of: "Lat Pulldown") != nil
+            || muscle(of: "Deadlift (Barbell)") != "Posterior chain" || muscle(of: "Romanian Deadlift") != "Hamstrings" {
+            errors.append("the muscle groups should join incline and flat bench, lateral raises with face pulls, and keep the deadlift apart from the RDL")
         }
         return errors
     }
@@ -780,7 +783,7 @@ enum GymSplit {
         // The second goal takes the place of the last support exercise.
         let withThrust = adding([hipThrust], to: deadlift)
         let names = withThrust.exercises.map(\.exercise)
-        if names != ["Romanian Deadlift", "Incline Bench Press", "Skullcrusher", "Lying Leg Curl", "Hip Adduction", "Hip Abduction", "Dead Hang", "Hip Thrust"]
+        if names != ["Deadlift", "Incline Bench Press", "Skullcrusher", "Lying Leg Curl", "Hip Adduction", "Hip Abduction", "Farmers Walk", "Hip Thrust"]
             || withThrust.exercises.first(where: \.custom)?.target != "Hip Thrust" {
             errors.append("Hip Thrust should be added to Lower Day, got \(names)")
         }
@@ -801,15 +804,16 @@ enum GymSplit {
         }
 
         // Full-day rule: never more than the day limit, never a scored or focus target cut, and no room means refused.
-        let three = ["Glute Bridge", "Back Extension", "Nordic Curl", "Good Morning"].map {
+        // Lower Day holds the deadlift, 3 support exercises, the farmer's walk, and one free place: room for 4 goals.
+        let three = ["Glute Bridge", "Back Extension", "Nordic Curl"].map {
             CustomStrengthGoal(exercise: $0, kind: .reps, targetReps: 15, day: "deadlift")
         }
         let packed = adding([hipThrust] + three, to: deadlift)
         let scored = deadlift.exercises.filter { !$0.support }.map(\.target)
         if countedRows(packed.exercises) > maxExercisesPerDay || packed.exercises.filter(\.support) != hipRows
             || !Set(scored).isSubset(of: packed.exercises.map(\.target))
-            || Set(packed.exercises.filter(\.custom).map(\.exercise)) != ["Back Extension", "Glute Bridge", "Good Morning", "Hip Thrust", "Nordic Curl"] {
-            errors.append("Lower Day should take 5 goals, one in its free place and 4 in place of its support exercises, got \(packed.exercises.map(\.exercise))")
+            || Set(packed.exercises.filter(\.custom).map(\.exercise)) != ["Back Extension", "Glute Bridge", "Hip Thrust", "Nordic Curl"] {
+            errors.append("Lower Day should take 4 goals, one in its free place and 3 in place of its support exercises, got \(packed.exercises.map(\.exercise))")
         }
         if room(on: deadlift, goals: [hipThrust] + three) != 0 || room(on: bench, goals: []) != 0 || room(on: squat, goals: []) != 2 {
             errors.append("room should be 0 on a full day, 0 on Bench Day, and 2 on Squat Day")
@@ -818,8 +822,8 @@ enum GymSplit {
         for goal in [hipThrust] + three where targets.add(goal) != nil {
             errors.append("\(goal.exercise) should fit on Lower Day")
         }
-        if targets.add(CustomStrengthGoal(exercise: "Reverse Hyper", kind: .reps, targetReps: 15, day: "deadlift")) == nil || targets.custom.count != 5 {
-            errors.append("a sixth goal on a full Lower Day should be refused")
+        if targets.add(CustomStrengthGoal(exercise: "Reverse Hyper", kind: .reps, targetReps: 15, day: "deadlift")) == nil || targets.custom.count != 4 {
+            errors.append("a fifth goal on a full Lower Day should be refused")
         }
         for day in rotation(with: targets.custom) {
             if countedRows(day.exercises) > maxExercisesPerDay {

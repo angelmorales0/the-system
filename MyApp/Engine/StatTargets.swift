@@ -304,14 +304,14 @@ struct StatTargets: Codable, Equatable {
             errors.append("refused goals must not be saved, got \(mine.custom.map(\.exercise))")
         }
 
-        // Removing a built-in target and adding a custom goal together: Overhead press out, Hip Thrust in, 15 targets at 6.67.
+        // Removing a built-in target and adding a custom goal together: Overhead press out, Hip Thrust in, 16 targets at 6.25.
         mine.toggle("Overhead press", in: .STR)
         let both = StrengthLevel.evaluate(workouts: [], custom: mine.custom, now: now).removing(mine.removed(for: .STR))
         let weights = both.requirements.map(\.weight)
-        if both.requirements.count != 15 || both.requirements.contains(where: { $0.category == "Overhead press" })
+        if both.requirements.count != 16 || both.requirements.contains(where: { $0.category == "Overhead press" })
             || !both.requirements.contains(where: { $0.category == "Hip Thrust" })
-            || weights.contains(where: { abs($0 - 100.0 / 15) > 0.001 }) {
-            errors.append("Overhead press removed and Hip Thrust added should give 15 targets at 6.67, got \(both.requirements.map { "\($0.category) \($0.weight)" })")
+            || weights.contains(where: { abs($0 - 100.0 / 16) > 0.001 }) {
+            errors.append("Overhead press removed and Hip Thrust added should give 16 targets at 6.25, got \(both.requirements.map { "\($0.category) \($0.weight)" })")
         }
         let levels = StatLevelSet.compute(codeforces: .disconnected(reason: ""), financeMonths: [], targets: mine, now: now)
         if levels.reports[.STR]?.requirements.contains(where: { $0.category == "Hip Thrust" }) != true {
