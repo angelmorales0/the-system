@@ -226,7 +226,7 @@ enum StretchTime {
     /// Matched as whole words in the exercise name, so "Bulgarian Split Squat" is not a stretch.
     static let exerciseWords: Set<String> = ["stretch", "stretches", "stretching", "splits", "pose", "yoga", "mobility",
                                              "pigeon", "cobra", "butterfly", "pancake", "frog", "flexibility"]
-    static let splitNames: Set<String> = ["front split", "side split", "middle split", "split"]
+    static let splitNames: Set<String> = ["front split", "side split", "middle split", "split", "deep squat", "deep squat hold"]
     static let workoutWords: Set<String> = ["stretch", "stretching", "mobility", "yoga", "flexibility", "cooldown"]
     static let healthSports: Set<String> = ["flexibility"]
 

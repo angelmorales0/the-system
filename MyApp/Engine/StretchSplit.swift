@@ -29,7 +29,7 @@ enum StretchSplit {
         var minutes: Double { stretches.reduce(0) { $0 + $1.minutes } }
     }
 
-    /// One routine every day: 2 sets of 60 s of each stretch, per side where it applies. 30 minutes.
+    /// One routine every day: 2 sets of 60 s of each stretch, per side where it applies. 32 minutes.
     static let everyDay = Day(id: "daily_all", name: "Full Stretch", stretches: [
         Stretch(name: "Couch Stretch", sets: 2, perSide: true),
         Stretch(name: "Hamstring Stretch", sets: 2, perSide: true),
@@ -40,6 +40,7 @@ enum StretchSplit {
         Stretch(name: "Towel Shoulder Stretch", sets: 2, perSide: true),
         Stretch(name: "90/90 Hip Stretch", sets: 2, perSide: true),
         Stretch(name: "Pigeon Pose", sets: 2, perSide: true),
+        Stretch(name: "Deep Squat", sets: 2, perSide: false),
     ])
 
     /// The days the app uses. Stretching is the same every day.
@@ -99,13 +100,13 @@ enum StretchSplit {
 
     static func check() -> [String] {
         var errors: [String] = []
-        if everyDay.minutes != 30 || everyDay.stretches.count != 9 || everyDay.stretches.contains(where: { $0.sets != 2 }) {
-            errors.append("the daily stretch should hold 9 stretches of 2 sets in 30 minutes, got \(everyDay.stretches.count) in \(everyDay.minutes)")
+        if everyDay.minutes != 32 || everyDay.stretches.count != 10 || everyDay.stretches.contains(where: { $0.sets != 2 }) {
+            errors.append("the daily stretch should hold 10 stretches of 2 sets in 32 minutes, got \(everyDay.stretches.count) in \(everyDay.minutes)")
         }
         // Every stretch of the old rotation, with the hamstring stretch in place of the half split.
-        let names = Set(retired.flatMap(\.stretches).map(\.name)).subtracting(["Half Split Stretch"]).union(["Hamstring Stretch"])
+        let names = Set(retired.flatMap(\.stretches).map(\.name)).subtracting(["Half Split Stretch"]).union(["Hamstring Stretch", "Deep Squat"])
         if names != Set(everyDay.stretches.map(\.name)) {
-            errors.append("the daily stretch should hold every old stretch, with Hamstring Stretch for Half Split Stretch")
+            errors.append("the daily stretch should hold every old stretch, with Hamstring Stretch for Half Split Stretch, and Deep Squat")
         }
         for stretch in rotation.flatMap(\.stretches) {
             if !StretchTime.isStretchExercise(stretch.name) { errors.append("\(stretch.name) should count as a stretch") }

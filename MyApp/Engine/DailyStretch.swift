@@ -70,8 +70,8 @@ enum DailyStretch {
         if added.quests.map(\.id) != ["run_intervals", questId, "light_spend"] {
             errors.append("Stretching should sit after the required quests, got \(added.quests.map(\.id))")
         }
-        if added.quests.first(where: { $0.id == questId })?.progress.bracketLabel != "[0/30min]" {
-            errors.append("Stretching should read [0/30min] for the daily routine")
+        if added.quests.first(where: { $0.id == questId })?.progress.bracketLabel != "[0/32min]" {
+            errors.append("Stretching should read [0/32min] for the daily routine")
         }
 
         // Stretch names: whole words only, so a split squat is not a stretch.
@@ -114,7 +114,7 @@ enum DailyStretch {
         var saved = QuestBundle.empty
         saved.quests = [other, oldRow]
         let updated = ensure(in: saved, now: now, day: StretchSplit.everyDay).quests.first { $0.id == questId }
-        if updated?.verification.params[dayParam]?.stringValue != StretchSplit.everyDay.id || updated?.progress.bracketLabel != "[6/30min]" {
+        if updated?.verification.params[dayParam]?.stringValue != StretchSplit.everyDay.id || updated?.progress.bracketLabel != "[6/32min]" {
             errors.append("an open row with an old routine should take today's routine, got \(String(describing: updated?.progress.bracketLabel))")
         }
         var doneRow = oldRow
@@ -126,12 +126,12 @@ enum DailyStretch {
         // Hand checks: one stretch moves the row, unchecking lowers it, and the row completes only with every stretch.
         var snapshot = GameSnapshot.fresh(catalog: FallbackCatalog.bundled(), now: now)
         func row() -> Quest? { snapshot.bundle.quests.first { $0.id == questId } }
-        guard let names = row().flatMap(StretchSplit.day(of:))?.stretches.map(\.name), names.count == 9 else {
-            return errors + ["the daily stretch should have 9 stretches"]
+        guard let names = row().flatMap(StretchSplit.day(of:))?.stretches.map(\.name), names.count == 10 else {
+            return errors + ["the daily stretch should have 10 stretches"]
         }
         snapshot.toggleStretch(names[0], doneInHevy: [])
         if row()?.progress.current != 4 || row()?.status != .pending || snapshot.stretchCompletion(doneInHevy: [], now: now) != nil {
-            errors.append("one checked stretch should read 4 of 30 minutes and keep the row open")
+            errors.append("one checked stretch should read 4 of 32 minutes and keep the row open")
         }
         snapshot.toggleStretch(names[0], doneInHevy: [])
         if row()?.progress.current != 0 || !snapshot.stretchesChecked.isEmpty {
@@ -145,7 +145,7 @@ enum DailyStretch {
         if let result = snapshot.stretchCompletion(doneInHevy: [], now: now) {
             _ = snapshot.apply(result, questId: questId, now: now)
         }
-        if row()?.status != .completed || row()?.progress.current != 30 {
+        if row()?.status != .completed || row()?.progress.current != 32 {
             errors.append("every checked stretch should complete the row, got \(String(describing: row()?.status))")
         }
         let frozen = snapshot
