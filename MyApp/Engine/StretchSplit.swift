@@ -29,12 +29,28 @@ enum StretchSplit {
         var minutes: Double { stretches.reduce(0) { $0 + $1.minutes } }
     }
 
+    /// One routine every day, with every stretch of the old rotation: 1 set of 60 s each, per side where it applies.
+    static let everyDay = Day(id: "daily_all", name: "Full Stretch", stretches: [
+        Stretch(name: "Couch Stretch", sets: 1, perSide: true),
+        Stretch(name: "Half Split Stretch", sets: 1, perSide: true),
+        Stretch(name: "Frog Stretch", sets: 1, perSide: false),
+        Stretch(name: "Pancake Stretch", sets: 1, perSide: false),
+        Stretch(name: "Middle Split Stretch", sets: 1, perSide: false),
+        Stretch(name: "Bent Knee Calf Stretch", sets: 1, perSide: true),
+        Stretch(name: "Towel Shoulder Stretch", sets: 1, perSide: true),
+        Stretch(name: "90/90 Hip Stretch", sets: 1, perSide: true),
+        Stretch(name: "Pigeon Pose", sets: 1, perSide: true),
+    ])
+
+    /// The days the app uses. Stretching is the same every day.
+    static let rotation: [Day] = [everyDay]
+
+    /// The old 5-day rotation, kept only so a row saved before the change still shows its stretches.
     private static let front = [
         Stretch(name: "Couch Stretch", sets: 5, perSide: true),
         Stretch(name: "Half Split Stretch", sets: 5, perSide: true),
     ]
-
-    static let rotation: [Day] = [
+    private static let retired: [Day] = [
         Day(id: "front_1", name: "Front Splits", stretches: front),
         Day(id: "side", name: "Side Splits + Ankles", stretches: [
             Stretch(name: "Frog Stretch", sets: 3, perSide: false),
@@ -54,17 +70,10 @@ enum StretchSplit {
         ]),
     ]
 
-    /// The next day after the newest past day whose row was done. `history` is newest first.
+    /// Today's stretches: the same routine every day.
     static func today(history: [QuestDayRecord], dayKey: String) -> Day {
-        for record in history where record.dayKey < dayKey {
-            for quest in record.quests where quest.status == .completed {
-                if let id = quest.params[DailyStretch.dayParam]?.stringValue,
-                   let index = rotation.firstIndex(where: { $0.id == id }) {
-                    return rotation[(index + 1) % rotation.count]
-                }
-            }
-        }
-        return rotation[0]
+        _ = (history, dayKey)
+        return everyDay
     }
 
     /// Sets of this stretch logged today, from the timed working sets of its Hevy exercise. A set per side needs both sides.
@@ -82,27 +91,20 @@ enum StretchSplit {
 
     /// The day a Stretching row belongs to. Nil for a row saved before this split.
     static func day(of quest: Quest) -> Day? {
-        rotation.first { $0.id == quest.verification.params[DailyStretch.dayParam]?.stringValue }
+        let id = quest.verification.params[DailyStretch.dayParam]?.stringValue
+        return (rotation + retired).first { $0.id == id }
     }
 
     // MARK: - Self-check (runs in DEBUG at launch)
 
-    /// Minutes each side gets in one pass of the rotation.
-    private static func minutesPerSide(_ names: Set<String>) -> Double {
-        rotation.flatMap(\.stretches).filter { names.contains($0.name) }.reduce(0) { $0 + $1.minutes / ($1.perSide ? 2 : 1) }
-    }
-
     static func check() -> [String] {
         var errors: [String] = []
-        if rotation.map(\.minutes) != [20, 20, 20, 20, 18] {
-            errors.append("stretch days should run 20, 20, 20, 20, 18 minutes, got \(rotation.map(\.minutes))")
+        if everyDay.minutes != 15 || everyDay.stretches.count != 9 {
+            errors.append("the daily stretch should hold all 9 stretches in 15 minutes, got \(everyDay.stretches.count) in \(everyDay.minutes)")
         }
-        for (names, minutes) in [(["Couch Stretch"], 10.0), (["Half Split Stretch"], 10),
-                                 (["Frog Stretch", "Pancake Stretch", "Middle Split Stretch"], 10),
-                                 (["Towel Shoulder Stretch"], 8), (["Bent Knee Calf Stretch"], 8),
-                                 (["90/90 Hip Stretch", "Pigeon Pose"], 8)]
-            where minutesPerSide(Set(names)) != minutes {
-            errors.append("\(names) should get \(minutes) minutes a side each rotation")
+        let names = Set(retired.flatMap(\.stretches).map(\.name))
+        if names != Set(everyDay.stretches.map(\.name)) {
+            errors.append("the daily stretch should hold every stretch of the old rotation")
         }
         for stretch in rotation.flatMap(\.stretches) {
             if !StretchTime.isStretchExercise(stretch.name) { errors.append("\(stretch.name) should count as a stretch") }
@@ -138,20 +140,11 @@ enum StretchSplit {
                             params: [DailyStretch.dayParam: .string(id)], target: 20, done: 20, unit: "min", status: status),
             ])
         }
-        if today(history: [], dayKey: "2026-11-05").id != "front_1" {
-            errors.append("the stretch split should start at the first day")
-        }
-        if today(history: [record("2026-11-04", "side", .completed)], dayKey: "2026-11-05").id != "upper" {
-            errors.append("a done stretch day should move on")
-        }
-        if today(history: [record("2026-11-04", "upper", .failed), record("2026-11-03", "side", .completed)], dayKey: "2026-11-05").id != "upper" {
-            errors.append("a missed stretch day should come back next")
-        }
-        if today(history: [record("2026-11-04", "mix", .completed)], dayKey: "2026-11-05").id != "front_1" {
-            errors.append("the stretch split should wrap to the first day")
-        }
-        if today(history: [record("2026-11-05", "side", .completed)], dayKey: "2026-11-05").id != "front_1" {
-            errors.append("today's own record must not move the split")
+        // The same routine every day, whatever was done or missed before.
+        let days = [today(history: [], dayKey: "2026-11-05"), today(history: [record("2026-11-04", "daily_all", .completed)], dayKey: "2026-11-05"),
+                    today(history: [record("2026-11-04", "daily_all", .failed)], dayKey: "2026-11-05")]
+        if days.contains(where: { $0 != everyDay }) {
+            errors.append("stretching should be the same routine every day")
         }
         return errors
     }
