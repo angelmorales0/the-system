@@ -30,8 +30,21 @@ enum DailyStretch {
     /// Adds the row once, after the last required quest. An existing row keeps its progress.
     static func ensure(in bundle: QuestBundle, now: Date, day: StretchSplit.Day = StretchSplit.rotation[0]) -> QuestBundle {
         // A Full Recovery day has no rows of its own; it still gets Stretching.
-        guard !bundle.quests.isEmpty || bundle.mode == .fullRecovery,
-              !bundle.quests.contains(where: { $0.id == questId }) else { return bundle }
+        guard !bundle.quests.isEmpty || bundle.mode == .fullRecovery else { return bundle }
+        // An open row saved with another routine (a day saved before the routine changed) takes today's routine now.
+        // It keeps the minutes it already has, up to the new target.
+        if let index = bundle.quests.firstIndex(where: { $0.id == questId }) {
+            let row = bundle.quests[index]
+            let params = row.verification.params
+            guard row.status == .pending, params[dayParam]?.stringValue != nil,
+                  params[dayParam]?.stringValue != day.id || params["stretchMinutes"]?.doubleValue != day.minutes else { return bundle }
+            var copy = bundle
+            var fresh = quest(mode: row.mode, now: row.assignedAt, day: day)
+            fresh.deadline = row.deadline
+            fresh.progress.current = min(row.progress.current, fresh.progress.target)
+            copy.quests[index] = fresh
+            return copy
+        }
         var copy = bundle
         let insertAt = copy.quests.lastIndex(where: { $0.kind != .optional }).map { $0 + 1 } ?? copy.quests.count
         copy.quests.insert(quest(mode: bundle.mode, now: now, day: day), at: insertAt)
@@ -93,6 +106,23 @@ enum DailyStretch {
             errors.append("Stretching must be added only once")
         }
 
+        // A row saved with an old routine takes today's routine, and keeps its minutes.
+        var oldRow = quest(mode: .performanceTraining, now: now, day: StretchSplit.everyDay)
+        oldRow.verification.params[dayParam] = .string("side")
+        oldRow.verification.params["stretchMinutes"] = .number(20)
+        oldRow.progress = QuestProgress(current: 6, target: 20, unit: "min")
+        var saved = QuestBundle.empty
+        saved.quests = [other, oldRow]
+        let updated = ensure(in: saved, now: now, day: StretchSplit.everyDay).quests.first { $0.id == questId }
+        if updated?.verification.params[dayParam]?.stringValue != StretchSplit.everyDay.id || updated?.progress.bracketLabel != "[6/30min]" {
+            errors.append("an open row with an old routine should take today's routine, got \(String(describing: updated?.progress.bracketLabel))")
+        }
+        var doneRow = oldRow
+        doneRow.status = .completed
+        saved.quests = [other, doneRow]
+        if ensure(in: saved, now: now, day: StretchSplit.everyDay).quests.first(where: { $0.id == questId }) != doneRow {
+            errors.append("a finished stretch row should stay as it is")
+        }
         // Hand checks: one stretch moves the row, unchecking lowers it, and the row completes only with every stretch.
         var snapshot = GameSnapshot.fresh(catalog: FallbackCatalog.bundled(), now: now)
         func row() -> Quest? { snapshot.bundle.quests.first { $0.id == questId } }
