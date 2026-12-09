@@ -182,6 +182,7 @@ struct StatTargets: Codable, Equatable {
         goals["Pistol squats"] = "\(Int(StrengthLevel.pistolBand.target)) reps per leg"
         goals["Farmer's carry"] = "\(Int(StrengthLevel.farmerTargetLb)) lb/hand for \(Int(StrengthLevel.farmerTargetMeters)) m"
         goals["Dead hang"] = "\(Int(StrengthLevel.hangBand.target)) sec"
+        goals[StrengthLevel.oneArmHangCategory] = "\(Int(StrengthLevel.oneArmHangBand.target)) sec per arm"
 
         goals["1-mile run"] = "\(clock(EnduranceLevel.mileBand.target)) or faster"
         goals["5K run"] = "\(clock(EnduranceLevel.fiveKBand.target)) or faster"
@@ -303,14 +304,14 @@ struct StatTargets: Codable, Equatable {
             errors.append("refused goals must not be saved, got \(mine.custom.map(\.exercise))")
         }
 
-        // Removing a built-in target and adding a custom goal together: Overhead press out, Hip Thrust in, 14 targets at 7.14.
+        // Removing a built-in target and adding a custom goal together: Overhead press out, Hip Thrust in, 15 targets at 6.67.
         mine.toggle("Overhead press", in: .STR)
         let both = StrengthLevel.evaluate(workouts: [], custom: mine.custom, now: now).removing(mine.removed(for: .STR))
         let weights = both.requirements.map(\.weight)
-        if both.requirements.count != 14 || both.requirements.contains(where: { $0.category == "Overhead press" })
+        if both.requirements.count != 15 || both.requirements.contains(where: { $0.category == "Overhead press" })
             || !both.requirements.contains(where: { $0.category == "Hip Thrust" })
-            || weights.contains(where: { abs($0 - 100.0 / 14) > 0.001 }) {
-            errors.append("Overhead press removed and Hip Thrust added should give 14 targets at 7.14, got \(both.requirements.map { "\($0.category) \($0.weight)" })")
+            || weights.contains(where: { abs($0 - 100.0 / 15) > 0.001 }) {
+            errors.append("Overhead press removed and Hip Thrust added should give 15 targets at 6.67, got \(both.requirements.map { "\($0.category) \($0.weight)" })")
         }
         let levels = StatLevelSet.compute(codeforces: .disconnected(reason: ""), financeMonths: [], targets: mine, now: now)
         if levels.reports[.STR]?.requirements.contains(where: { $0.category == "Hip Thrust" }) != true {

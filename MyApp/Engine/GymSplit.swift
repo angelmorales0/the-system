@@ -516,8 +516,9 @@ enum GymSplit {
         let catalog = FallbackCatalog.bundled()
 
         // Every exercise trains a real STR target, and every STR target is in the split but the farmer's carry,
-        // which left Lower Day on 2026-11-18 (Hevy logs it as distance). It stays a level target, done off the split.
-        let offSplit: Set<String> = ["Farmer's carry"]
+        // which left Lower Day on 2026-11-18 (Hevy logs it as distance), and the one-arm dead hang, added on 2026-12-08.
+        // They stay level targets, done off the split.
+        let offSplit: Set<String> = ["Farmer's carry", StrengthLevel.oneArmHangCategory]
         let targets = Set(StrengthLevel.evaluate(workouts: [], now: now).requirements.map(\.category)).subtracting(offSplit)
         let trained = Set(rotation.flatMap { $0.exercises.filter { !$0.support }.map(\.target) })
         if !trained.isSubset(of: targets) || trained != targets {

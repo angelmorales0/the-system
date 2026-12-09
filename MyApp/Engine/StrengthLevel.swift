@@ -8,7 +8,7 @@ enum StrengthLevel {
     static let windowDays = 180
     /// A set within 0.5% of the target weight passes, so 102.5 kg counts as 225 lb but 100 kg (220.5 lb) does not.
     static let weightTolerance = 0.005
-    static let weight = 100.0 / 14
+    static let weight = 100.0 / 15
 
     /// One barbell or dumbbell lift scored by weight × reps.
     struct Lift: Equatable {
@@ -73,10 +73,15 @@ enum StrengthLevel {
     static let hangAliases = ["dead hang", "hang"]
     static let hangBand = StatLevel.Band(floor: 0, target: 120) // seconds
 
+    /// One arm at a time: one set per arm on the same day, like pistol squats. The shorter of the day's two best holds counts.
+    static let oneArmHangCategory = "One-arm dead hang"
+    static let oneArmHangAliases = ["one arm dead hang", "one arm hang", "single arm dead hang", "single arm hang"]
+    static let oneArmHangBand = StatLevel.Band(floor: 0, target: 60) // seconds per arm
+
     /// Every built-in STR target, alias, and category, normalized. A custom goal may not use one of these names.
     static let builtInNames: Set<String> = {
         let aliases = lifts.flatMap(\.aliases) + [pullUps, handstandPushUps, toesToBar].flatMap(\.aliases)
-            + pistolAliases + farmerAliases + hangAliases
+            + pistolAliases + farmerAliases + hangAliases + oneArmHangAliases
         let categories = evaluate(workouts: [], now: Date(timeIntervalSince1970: 0)).requirements.map(\.category)
         return Set((aliases + categories).map { normalizedName($0) })
     }()
@@ -93,7 +98,7 @@ enum StrengthLevel {
     }
 
     /// Gives each custom requirement the average built-in weight, then scales every weight so they add to 100.
-    /// 14 built-in targets at 7.14 and one custom goal: 15 targets at 6.67. Two custom goals: 16 at 6.25.
+    /// 15 built-in targets at 6.67 and one custom goal: 16 targets at 6.25. Two custom goals: 17 at 5.88.
     static func withCustom(_ builtIn: [StatRequirement], _ custom: [StatRequirement]) -> [StatRequirement] {
         guard !custom.isEmpty, !builtIn.isEmpty else { return builtIn + custom }
         let average = builtIn.reduce(0) { $0 + $1.weight } / Double(builtIn.count)
@@ -132,6 +137,7 @@ enum StrengthLevel {
             lift(curl, recent),
             repRule(toesToBar, recent),
             hold("Dead hang", aliases: hangAliases, band: hangBand, recent),
+            oneArmHang(recent),
         ]
     }
 
@@ -260,6 +266,27 @@ enum StrengthLevel {
         )
     }
 
+    /// Strict rule: 60 sec on each arm. A day needs two working holds (one per arm); its second-longest hold is the score.
+    private static func oneArmHang(_ workouts: [HevyWorkout]) -> StatRequirement {
+        var holdsByDay: [String: [Double]] = [:]
+        for workout in workouts {
+            let holds = workingSets(oneArmHangAliases, in: workout).compactMap(\.durationSec).filter { $0 > 0 }
+            holdsByDay[QuestDay.key(for: workout.start), default: []] += holds
+        }
+        guard holdsByDay.values.contains(where: { !$0.isEmpty }) else { return missing(oneArmHangCategory) }
+        let best = holdsByDay.values.map { holds -> Double in
+            let sorted = holds.sorted(by: >)
+            return sorted.count >= 2 ? sorted[1] : 0
+        }.max() ?? 0
+        return StatRequirement(
+            category: oneArmHangCategory,
+            passed: best >= oneArmHangBand.target,
+            progress: oneArmHangBand.progress(best),
+            weight: weight,
+            detail: best > 0 ? "best \(format(best)) sec per arm" : "only one working hold per day; log one hold per arm"
+        )
+    }
+
     /// Weight is per hand. Hevy logs the walk as distance; a set logged with time counts too (60 sec = the full 40 m).
     /// Progress: best min(1, lb / 100) × min(1, m / 40). Strict rule: one set at 100 lb (0.5% tolerance) for 40 m.
     private static func farmersCarry(_ workouts: [HevyWorkout]) -> StatRequirement {
@@ -344,6 +371,7 @@ enum StrengthLevel {
             HevyExercise(title: "Bicep Curl (Dumbbell)", sets: [workingSet(lb: 40, reps: 8)]),
             HevyExercise(title: "Toes-To-Bar", sets: [workingSet(reps: 10)]),
             HevyExercise(title: "Dead Hang", sets: [workingSet(seconds: 120)]),
+            HevyExercise(title: "One Arm Dead Hang", sets: [workingSet(seconds: 60), workingSet(seconds: 60)]),
         ], daysAgo: 1, now: now)]
     }
 
@@ -373,8 +401,8 @@ enum StrengthLevel {
             errors.append("perfect workouts should reach the max level and score 100, got level \(report.level) score \(report.score), failing: "
                 + report.failing.map { "\($0.category): \($0.detail)" }.joined(separator: " | "))
         }
-        if report.requirements.count != 14 {
-            errors.append("STR should have 14 requirements, got \(report.requirements.count)")
+        if report.requirements.count != 15 {
+            errors.append("STR should have 15 requirements, got \(report.requirements.count)")
         }
         let totalWeight = report.requirements.reduce(0) { $0 + $1.weight }
         if abs(totalWeight - 100) > 0.001 {
@@ -436,6 +464,9 @@ enum StrengthLevel {
         }
         failsOnly("Pull-ups", edited("Pull Up", sets: [workingSet(reps: 12)]))
         failsOnly("Dead hang", edited("Dead Hang", sets: [workingSet(seconds: 90)]))
+        // The one-arm hang needs one hold per arm on the same day; the shorter one is the score.
+        failsOnly(oneArmHangCategory, edited("One Arm Dead Hang", sets: [workingSet(seconds: 60)]))
+        failsOnly(oneArmHangCategory, edited("One Arm Dead Hang", sets: [workingSet(seconds: 60), workingSet(seconds: 45)]))
 
         // Weight tolerance: 102.5 kg (226 lb) × 3 passes 225 lb; 100 kg (220.5 lb) × 3 does not.
         let kgBench = { (kg: Double) in edited("Bench Press (Barbell)", sets: [HevySet(type: "normal", reps: 3, weightKg: kg, rpe: nil, durationSec: nil)]) }
@@ -511,14 +542,14 @@ enum StrengthLevel {
             errors.append("\"Pull-Up (Weighted)\" should match pull-ups")
         }
 
-        // Custom goals: each one gets the average built-in weight (100/14), then every weight scales back to 100.
-        // One goal: 15 targets at 6.67. Two goals: 16 targets at 6.25.
+        // Custom goals: each one gets the average built-in weight (100/15), then every weight scales back to 100.
+        // One goal: 16 targets at 6.25. Two goals: 17 targets at 5.88.
         let hipThrust = CustomStrengthGoal(exercise: "Hip Thrust", kind: .weightReps, targetLb: 225, targetReps: 5, day: "deadlift")
         let lSit = CustomStrengthGoal(exercise: "L-Sit", kind: .hold, targetSeconds: 30, day: "arms")
         let muscleUp = CustomStrengthGoal(exercise: "Muscle Up", kind: .reps, targetReps: 10, day: "arms")
         for goals in [[hipThrust], [hipThrust, lSit]] {
             let custom = evaluate(workouts: perfect, custom: goals, now: now)
-            let count = 14 + goals.count
+            let count = 15 + goals.count
             let weights = custom.requirements.map(\.weight)
             if weights.count != count || abs(weights.reduce(0, +) - 100) > 0.001
                 || weights.contains(where: { abs($0 - 100 / Double(count)) > 0.001 }) {
@@ -533,7 +564,7 @@ enum StrengthLevel {
         var missedGoal = perfect
         missedGoal[0].exercises.append(HevyExercise(title: "Muscle-Up", sets: [workingSet(reps: 4)]))
         let missed = evaluate(workouts: missedGoal, custom: [hipThrust, lSit, muscleUp], now: now)
-        if missed.isMaxLevel || Set(missed.failing.map(\.category)) != ["Hip Thrust", "L-Sit", "Muscle Up"] || missed.counted.count != 17
+        if missed.isMaxLevel || Set(missed.failing.map(\.category)) != ["Hip Thrust", "L-Sit", "Muscle Up"] || missed.counted.count != 18
             || missed.requirements.first(where: { $0.category == "Muscle Up" })?.hasData != true {
             errors.append("a logged custom goal under target should fail and count, got \(missed.level) failing \(missed.failing.map(\.category))")
         }
