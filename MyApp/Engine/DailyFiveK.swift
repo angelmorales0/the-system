@@ -6,7 +6,7 @@ import Foundation
 ///
 /// The row is a plain Strava 5K run with its own id. It sits after the day's other runs, so a real run fills the
 /// day's planned run first. The two-workout cap, the full 50 km window, and "No gym today" never take it away.
-/// A spent rest day has no 5K, as it has no Stretching.
+/// A rest day (Saturday and Sunday) has no 5K.
 enum DailyFiveK {
     static let questId = "daily_5k"
     static let streakDays = 7

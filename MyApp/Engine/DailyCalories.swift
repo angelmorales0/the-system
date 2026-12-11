@@ -8,7 +8,11 @@ import Foundation
 /// "was anything done today?" do not count it.
 enum DailyCalories {
     static let questId = "daily_calories"
-    static let title = "Calories"
+    /// Shown with no count: the screen and the widget draw only the check or the red X (`showsCount`).
+    static let title = "Nutrition"
+
+    /// The row's kcal count stays in the data, for the checks and the record, but no screen shows it.
+    static func showsCount(_ quest: Quest) -> Bool { quest.id != questId }
     static let limit = 2_000
     static let unit = "kcal"
 
@@ -30,8 +34,13 @@ enum DailyCalories {
 
     /// Adds the row once, right after the 15K Steps row.
     static func ensure(in bundle: QuestBundle, now: Date) -> QuestBundle {
-        guard !bundle.quests.isEmpty || bundle.mode == .fullRecovery, !bundle.quests.contains(where: { $0.id == questId }) else { return bundle }
         var copy = bundle
+        // A row saved as "Calories" takes the new name.
+        if let index = copy.quests.firstIndex(where: { $0.id == questId }) {
+            copy.quests[index].title = title
+            return copy
+        }
+        guard !bundle.quests.isEmpty || bundle.mode == .fullRecovery else { return bundle }
         let insertAt = copy.quests.firstIndex(where: { $0.id == DailySteps.questId }).map { $0 + 1 }
             ?? copy.quests.firstIndex { $0.id == HomeBy.questId || $0.id == DailyStretch.questId }
             ?? copy.quests.lastIndex(where: { $0.kind != .optional }).map { $0 + 1 } ?? copy.quests.count
@@ -49,6 +58,10 @@ enum DailyCalories {
             return ["a fresh day should hold the Calories row after the steps row, got \(ids)"]
         }
         func row() -> Quest? { day.bundle.quests.first { $0.id == questId } }
+        if row()?.title != "Nutrition" || row().map(showsCount) != false { errors.append("the row should read Nutrition with no count shown") }
+        var renamed = day.bundle
+        if let index = renamed.quests.firstIndex(where: { $0.id == questId }) { renamed.quests[index].title = "Calories" }
+        if ensure(in: renamed, now: noon).quests.first(where: { $0.id == questId })?.title != "Nutrition" { errors.append("a saved Calories row should read Nutrition") }
         if row()?.kind != .daily || row()?.status != .pending || row()?.progress.bracketLabel != "[0/2,000 kcal]" || !day.bundle.openRequired.allSatisfy({ $0.id != questId }) {
             errors.append("a fresh Calories row should be daily, open, not a missed quest, and read [0/2,000 kcal], got \(String(describing: row()?.progress.bracketLabel))")
         }

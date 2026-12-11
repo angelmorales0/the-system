@@ -433,7 +433,7 @@ struct SystemView: View {
     }
 
     /// Screen Time is yellow from the 8 h 20 m cap through the grace, and red once it fails.
-    /// Done on screen. The Calories row shows a check while it is under the limit, before the day ends.
+    /// Done on screen. The Nutrition row shows a check while it is under the limit, before the day ends.
     private func shownDone(_ quest: Quest) -> Bool {
         quest.status == .completed || (quest.id == DailyCalories.questId && quest.status == .pending)
     }

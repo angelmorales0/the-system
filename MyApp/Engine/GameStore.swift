@@ -247,21 +247,6 @@ final class GameStore: ObservableObject {
         enforcePenalty()
     }
 
-    /// From Settings: spends one of this week's free rest days on today.
-    func useRestDay(now: Date = .now) {
-        guard !startedNewDay(now: now) else { return }
-        var next = snapshot
-        let message = next.useRestDay(catalog: catalog, now: now)
-        let used = next.restDayKeys.count != snapshot.restDayKeys.count
-        snapshot = next
-        verificationNote = message
-        clock = now
-        cue(used ? .fullRecovery : .questFail)
-        if used { runningTimersRemoveMissing() }
-        persist()
-        enforcePenalty()
-    }
-
     /// From the penalty screen: one token ends the open penalty. The cleared cue plays from the flag change.
     /// "Unable to go outside": the open Penalty 10K becomes the day's burpees, checked in Hevy. Then it checks Hevy at once.
     func swapPenaltyToBurpees(now: Date = .now) {
@@ -664,6 +649,7 @@ final class GameStore: ObservableObject {
     var optionalQuests: [Quest] { bundle.optionalQuests }
 
     func rowLabel(for quest: Quest) -> String {
+        guard DailyCalories.showsCount(quest) else { return "" }
         guard quest.status != .completed,
               let started = snapshot.runningTimers.first(where: { $0.questId == quest.id })?.startedAt else {
             return quest.progress.bracketLabel

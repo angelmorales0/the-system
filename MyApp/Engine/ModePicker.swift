@@ -4,7 +4,7 @@ struct ModePickerInput: Equatable {
     var spendingFullRecovery: Bool
     var readinessBand: ReadinessBand
     var sleepPerformance: Int?
-    /// True when the player spent a free rest day on today (`GameSnapshot.restDue`).
+    /// True on a weekend rest day (`GameSnapshot.restDue`).
     var restDue = false
 }
 
@@ -110,6 +110,22 @@ enum RestDays {
 
     /// Rest days the quest week that holds `dayKey` gives. Every week gives the same number.
     static func allowance(on dayKey: String) -> Int { perWeek }
+
+    /// Self-checks of other rules turn this off, so a run of test days never lands on a weekend rest. On in the app.
+    static var automaticWeekends = true
+
+    /// Saturday and Sunday of the quest week that starts on the Monday `week`.
+    static func weekendKeys(week: String) -> [String] {
+        [QuestDay.key(byAddingDays: 5, to: week), QuestDay.key(byAddingDays: 6, to: week)]
+    }
+
+    /// Saturday and Sunday rest by themselves. A rest day a broken contract took (`forfeited`) makes that week's
+    /// Sunday train first, then its Saturday, so a contract judged on a Saturday never ends the rest under way.
+    static func weekendRest(on dayKey: String, forfeited: Int) -> Bool {
+        guard automaticWeekends, let index = weekendKeys(week: weekKey(of: dayKey)).firstIndex(of: dayKey) else { return false }
+        // Saturday ranks 1 and Sunday 0: a day rests while fewer rest days were taken than its rank allows.
+        return (1 - index) >= forfeited
+    }
 }
 
 /// The weekly rest days and the run rest, played out over real quest days.
@@ -135,66 +151,79 @@ enum RestRules {
             errors.append("every week should give 2 rest days")
         }
 
-        // Nothing rests by itself: seven days in a row train.
+        // Monday to Friday train. Saturday and Sunday rest by themselves: Full Recovery, "Rest Day", no token spent,
+        // and no lifts. Burpees and Stretching hold every day, so the rest day keeps one burpee row and the Stretching row.
         var week = GameSnapshot.fresh(catalog: catalog, now: dayOne)
         let bank = week.player.fullRecoveryBank
         for offset in 0..<7 {
-            if week.bundle.mode != .performanceTraining { errors.append("day \(offset + 1) should train, got \(week.bundle.mode)") }
+            let weekend = offset >= 5
+            if weekend {
+                if week.bundle.mode != .fullRecovery || week.bundle.headerLine != GameSnapshot.restDayHeader || !week.isRestDay || week.player.fullRecoveryBank != bank {
+                    errors.append("day \(offset + 1) should be a free Rest Day, got \(week.bundle.mode) \(week.bundle.headerLine)")
+                }
+                if week.bundle.quests.contains(where: { TrainingDay.isRaceRun($0) || (TrainingDay.isStrength($0) && $0.id != DailyStretch.questId) })
+                    || week.bundle.quests.filter(RunBurpees.isBurpeeRow).map(\.title) != ["200 Burpees"] {
+                    errors.append("a Rest Day should hold one burpee row, no run, and no lifts, got \(week.bundle.quests.map(\.title))")
+                }
+                if !week.missesRequiredSet { errors.append("open burpees and Stretching on a Rest Day should still count as missed") }
+                if !week.bundle.quests.contains(where: { $0.id == DailyStretch.questId }) {
+                    errors.append("a Rest Day should keep the Stretching row, got \(week.bundle.quests.map(\.title))")
+                }
+            } else if week.bundle.mode != .performanceTraining || week.isRestDay {
+                errors.append("day \(offset + 1) should train, got \(week.bundle.mode)")
+            }
+            if week.restDue(on: week.bundle.dayKey) != weekend { errors.append("only Saturday and Sunday should rest, day \(offset + 1)") }
             finishRequired(&week, now: day(offset))
             week.refreshIfNeeded(catalog: catalog, now: day(offset + 1))
         }
+        if week.bundle.mode != .performanceTraining || week.player.penaltyOpen { errors.append("the Monday after the weekend should train with no penalty") }
         if week.restAvailable(on: week.bundle.dayKey) { errors.append("the planner should not make a day rest") }
 
-        // A spent rest day: Full Recovery, "Rest Day", no token spent, no run, no lifts, no penalty.
-        var spent = GameSnapshot.fresh(catalog: catalog, now: dayOne)
-        let today = spent.bundle.dayKey
-        let allowance = RestDays.allowance(on: today)
-        let liftId = spent.bundle.quests.first { TrainingDay.isStrength($0) && $0.id != DailyStretch.questId }?.id
-        if let liftId, let index = spent.bundle.quests.firstIndex(where: { $0.id == liftId }) {
-            spent.bundle.quests[index].status = .completed
+        // A missed rest day opens a penalty, which waits for Monday. A token day still forgives every row.
+        var skipped = GameSnapshot.fresh(catalog: catalog, now: day(5))
+        skipped.refreshIfNeeded(catalog: catalog, now: day(6))
+        if !skipped.player.penaltyOpen || !PenaltyQuests.rows(in: skipped.bundle).isEmpty || !skipped.isRestDay {
+            errors.append("burpees missed on Saturday should open a penalty that waits through Sunday")
         }
-        _ = spent.useRestDay(catalog: catalog, now: dayOne)
-        if spent.bundle.mode != .fullRecovery || spent.bundle.headerLine != GameSnapshot.restDayHeader || spent.player.fullRecoveryBank != bank || !spent.isRestDay {
-            errors.append("a spent rest day should be a free Rest Day, got \(spent.bundle.mode) \(spent.bundle.headerLine)")
+        var tokenDay = GameSnapshot.fresh(catalog: catalog, now: dayOne)
+        _ = tokenDay.spendFullRecovery(catalog: catalog, now: dayOne)
+        if tokenDay.missesRequiredSet { errors.append("a token day should forgive every row") }
+        // The rest day's burpees can still become the 10K, and the rebuild keeps the pick.
+        var restRun = GameSnapshot.fresh(catalog: catalog, now: day(5))
+        if let id = restRun.bundle.quests.first(where: RunBurpees.isBurpeeRow)?.id {
+            if restRun.swapBurpeesToRun(id: id) != nil { errors.append("rest-day burpees should switch to the 10K") }
+            restRun.rebuildBundle(catalog: catalog, now: day(5))
+            if restRun.bundle.quests.contains(where: RunBurpees.isBurpeeRow) || !restRun.bundle.quests.contains(where: { $0.id == id && NoGymDay.isTenK($0) }) {
+                errors.append("a rest day's run pick should stay after a rebuild, got \(restRun.bundle.quests.map(\.title))")
+            }
         }
-        if spent.bundle.quests.contains(where: { TrainingDay.isRaceRun($0) || (TrainingDay.isStrength($0) && $0.id != DailyStretch.questId && $0.id != liftId) }) {
-            errors.append("a Rest Day should hold no open run and no open lifts, got \(spent.bundle.quests.map(\.title))")
-        }
-        if let liftId, spent.bundle.quests.first(where: { $0.id == liftId })?.status != .completed {
-            errors.append("a rest day should keep finished work")
-        }
-        if spent.restDaysLeft(on: today) != allowance - 1 || !spent.useRestDay(catalog: catalog, now: dayOne).contains("already") || spent.restDaysUsed(on: today) != 1 {
-            errors.append("a second rest on the same day should change nothing")
-        }
-        if spent.spendFullRecovery(catalog: catalog, now: dayOne).contains("tomorrow") || spent.player.fullRecoveryBank != bank {
+
+        // A token on a Rest Day stays in the bank.
+        var saturday = GameSnapshot.fresh(catalog: catalog, now: day(5))
+        if saturday.spendFullRecovery(catalog: catalog, now: day(5)).contains("tomorrow") || saturday.player.fullRecoveryBank != bank {
             errors.append("a token on a Rest Day should stay in the bank")
         }
-        spent.refreshIfNeeded(catalog: catalog, now: day(1))
-        if spent.player.penaltyOpen || spent.bundle.mode != .performanceTraining {
-            errors.append("the day after a Rest Day should train again with no penalty, got penalty \(spent.player.penaltyOpen) mode \(spent.bundle.mode)")
-        }
 
-        // A penalty that opens on a spent rest day waits for the next day, as on a token day. The rest day is not lost.
-        var late = GameSnapshot.fresh(catalog: catalog, now: dayOne)
-        _ = late.useRestDay(catalog: catalog, now: dayOne)
+        // A penalty that is open on a rest day waits for Monday, as on a token day. The rest day is not lost.
+        var late = GameSnapshot.fresh(catalog: catalog, now: day(5))
         late.player.penaltyOpen = true
-        late.rebuildBundle(catalog: catalog, now: dayOne)
-        if late.bundle.mode != .fullRecovery || late.bundle.headerLine != GameSnapshot.restDayHeader || !late.isRestDay || !PenaltyQuests.rows(in: late.bundle).isEmpty {
-            errors.append("a penalty that opens on a Rest Day should wait, got \(late.bundle.headerLine) \(late.bundle.quests.map(\.title))")
+        late.rebuildBundle(catalog: catalog, now: day(5))
+        if late.bundle.mode != .fullRecovery || !late.isRestDay || !PenaltyQuests.rows(in: late.bundle).isEmpty {
+            errors.append("a penalty on a Rest Day should wait, got \(late.bundle.headerLine) \(late.bundle.quests.map(\.title))")
         }
-        late.refreshIfNeeded(catalog: catalog, now: day(1))
+        late.refreshIfNeeded(catalog: catalog, now: day(6))
+        late.refreshIfNeeded(catalog: catalog, now: day(7))
         if late.bundle.mode != .performanceTraining || PenaltyQuests.rows(in: late.bundle).isEmpty {
-            errors.append("the penalty should return the day after the Rest Day")
+            errors.append("the penalty should return on the Monday after the weekend")
         }
 
-        // The app stayed open past the end of a missed day: a token or a rest day judges that day first.
-        for useToken in [true, false] {
-            var stale = GameSnapshot.fresh(catalog: catalog, now: dayOne)
-            let message = useToken ? stale.spendFullRecovery(catalog: catalog, now: day(1)) : stale.useRestDay(catalog: catalog, now: day(1))
-            if !stale.player.penaltyOpen || stale.questHistory.first?.dayKey != today || stale.questHistory.first?.missedRequired != true
-                || stale.bundle.dayKey != QuestDay.key(for: day(1)) {
-                errors.append("a \(useToken ? "token" : "rest day") after a missed day ended should still open its penalty, got \(message)")
-            }
+        // The app stayed open past the end of a missed day: a token judges that day first.
+        var stale = GameSnapshot.fresh(catalog: catalog, now: dayOne)
+        let today = stale.bundle.dayKey
+        let message = stale.spendFullRecovery(catalog: catalog, now: day(1))
+        if !stale.player.penaltyOpen || stale.questHistory.first?.dayKey != today || stale.questHistory.first?.missedRequired != true
+            || stale.bundle.dayKey != QuestDay.key(for: day(1)) {
+            errors.append("a token after a missed day ended should still open its penalty, got \(message)")
         }
 
         // "No gym today" ends when the day becomes a rest day, and the record does not keep it.
@@ -206,31 +235,21 @@ enum RestRules {
             errors.append("a Full Recovery day should end No gym today")
         }
 
-        // The week's rest days run out, and the next week starts fresh with no carry-over.
-        var used = GameSnapshot.fresh(catalog: catalog, now: dayOne)
-        for offset in 0..<allowance {
-            used.refreshIfNeeded(catalog: catalog, now: day(offset))
-            _ = used.useRestDay(catalog: catalog, now: day(offset))
-            if used.bundle.mode != .fullRecovery { errors.append("rest day \(offset + 1) of \(allowance) should rest") }
+        // A rest day a broken contract took makes Sunday train, then Saturday. The next week rests again.
+        var taken = GameSnapshot.fresh(catalog: catalog, now: dayOne)
+        taken.habits.restDaysForfeited[RestDays.weekKey(of: today)] = 1
+        let sat = QuestDay.key(for: day(5)), sun = QuestDay.key(for: day(6))
+        if !taken.restDue(on: sat) || taken.restDue(on: sun) || taken.restDaysLeft(on: today) != RestDays.perWeek - 1 {
+            errors.append("one taken rest day should make Sunday train and keep Saturday")
         }
-        let empty = day(allowance)
-        used.refreshIfNeeded(catalog: catalog, now: empty)
-        if !used.useRestDay(catalog: catalog, now: empty).contains("No rest days") || used.bundle.mode != .performanceTraining {
-            errors.append("a week with no rest days left should keep training")
-        }
-        let nextMonday = day(7)
-        used.refreshIfNeeded(catalog: catalog, now: nextMonday)
-        if used.restDaysUsed(on: used.bundle.dayKey) != 0 || used.restDaysLeft(on: used.bundle.dayKey) != RestDays.allowance(on: used.bundle.dayKey) {
-            errors.append("a new week should start with its own rest days")
+        taken.habits.restDaysForfeited[RestDays.weekKey(of: today)] = 2
+        if taken.restDue(on: sat) || taken.restDue(on: sun) || !taken.restDue(on: QuestDay.key(for: day(12))) {
+            errors.append("two taken rest days should make the whole weekend train, and the next weekend rest")
         }
 
-        // An open penalty is served first.
-        var owed = GameSnapshot.fresh(catalog: catalog, now: dayOne)
-        owed.player.penaltyOpen = true
-        if !owed.useRestDay(catalog: catalog, now: dayOne).contains("penalty") || owed.restDaysUsed(on: owed.bundle.dayKey) != 0 {
-            errors.append("a penalty should be served before a rest day")
-        }
-
+        // The run checks below test the run itself, not the burpees that are its default.
+        RunBurpees.byDefault = false
+        defer { RunBurpees.byDefault = true }
         // Run rest offline: 50 km in the last six quest days drops today's run rows and keeps the lifts.
         var ran = GameSnapshot.fresh(catalog: catalog, now: dayOne)
         let runRecord = QuestRecord(title: "10K Run", kind: .daily, stat: .END, method: .stravaActivity, params: [:], target: 10, done: 10, unit: "km", status: .completed)

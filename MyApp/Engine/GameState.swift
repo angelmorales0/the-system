@@ -211,7 +211,8 @@ struct GameSnapshot: Codable, Equatable {
     /// True when ending the day now would open a penalty.
     var missesRequiredSet: Bool {
         let missed = !bundle.openRequired.isEmpty
-        let waived = bundle.mode == .fullRecovery || signals.spendingFullRecovery || fullRecoveryDayKey == bundle.dayKey
+        // A token day forgives every row. A weekend rest day has no gym, but its burpees, Stretching, and daily rows still count.
+        let waived = (bundle.mode == .fullRecovery && !isRestDay) || signals.spendingFullRecovery || fullRecoveryDayKey == bundle.dayKey
         // Home by is a Systems row, not a quest: it opens no penalty.
         return missed && !waived
     }
@@ -255,26 +256,6 @@ struct GameSnapshot: Codable, Equatable {
         rebuildBundle(catalog: catalog, now: now)
         keepFinished(done)
         return "Full Recovery day assigned. A missed training set will not open a penalty."
-    }
-
-    /// Spends one of this week's rest days on today. Finished work stays done, and an unused rest day ends with its week.
-    /// A day that ended while the app stayed open is judged first, like `spendFullRecovery`.
-    mutating func useRestDay(catalog: FallbackCatalog, now: Date) -> String {
-        refreshIfNeeded(catalog: catalog, now: now)
-        let today = QuestDay.key(for: now)
-        guard bundle.dayKey == today else { return Self.dayAheadMessage }
-        guard !player.penaltyOpen else { return "Clear the penalty first." }
-        if signals.spendingFullRecovery || fullRecoveryDayKey == today || bundle.mode == .fullRecovery {
-            return "Today is already a rest day."
-        }
-        guard restDaysLeft(on: today) > 0 else { return "No rest days left this week." }
-        let done = bundle.quests.filter { $0.status == .completed }
-        restDayKeys = Array((restDayKeys + [today]).suffix(RestDays.keepDays))
-        generatedBundle = nil
-        if noGymDayKey == today { noGymDayKey = nil }
-        rebuildBundle(catalog: catalog, now: now)
-        keepFinished(done)
-        return "Rest day used. \(restDaysLeft(on: today)) left this week."
     }
 
     /// A row already finished keeps its place and its status; one the rest day does not have goes before Stretching.
@@ -704,19 +685,19 @@ struct GameSnapshot: Codable, Equatable {
         return count
     }
 
-    /// Today rests because the player spent a rest day on it. `useRestDay` refuses while a penalty is open.
-    /// A penalty that opens later on the rest day waits for the next day, as on a token day, so the rest day is not lost.
+    /// Saturday and Sunday rest by themselves (`RestDays.weekendRest`), less any rest day a broken contract took.
+    /// `restDayKeys` holds rest days older builds let the player pick; no screen adds them now.
+    /// A penalty open on a rest day waits for the next training day, as on a token day, so the rest day is not lost.
     func restDue(on dayKey: String) -> Bool {
-        restDayKeys.contains(dayKey)
+        RestDays.weekendRest(on: dayKey, forfeited: restDaysForfeited(on: dayKey)) || restDayKeys.contains(dayKey)
     }
 
     /// The player spends rest days, so the planner never makes a day rest.
     func restAvailable(on dayKey: String) -> Bool { false }
 
-    /// Rest days spent in the quest week that holds `dayKey`.
+    /// Weekend rest days of the quest week that holds `dayKey` that have started by then.
     func restDaysUsed(on dayKey: String) -> Int {
-        let week = RestDays.weekKey(of: dayKey)
-        return restDayKeys.filter { RestDays.weekKey(of: $0) == week }.count
+        RestDays.weekendKeys(week: RestDays.weekKey(of: dayKey)).filter { $0 <= dayKey && restDue(on: $0) }.count
     }
 
     /// Rest days still open in the quest week that holds `dayKey`.
@@ -856,7 +837,7 @@ struct GameSnapshot: Codable, Equatable {
         return copy
     }
 
-    /// Adds the fixed rows: Screen Time, Stretching unless it is a spent rest day, then any open penalty.
+    /// Adds the fixed rows: Screen Time, Stretching (rest days too), then any open penalty.
     /// On a "No gym today" day, the lifts first give way to a second 10K. A day holds at most two workouts.
     func finished(_ bundle: QuestBundle, catalog: FallbackCatalog, now: Date) -> QuestBundle {
         let base = keepingBurpeeSwaps(TrainingDay.cappingWorkouts(noGymDayKey == bundle.dayKey ? NoGymDay.cardioOnly(bundle, now: now) : bundle))
@@ -868,14 +849,16 @@ struct GameSnapshot: Codable, Equatable {
         }
         let screen = HomeBy.ensure(in: DailyContract.ensure(in: DailyCalories.ensure(in: DailySteps.ensure(in: ScreenTime.ensure(in: day, now: now), now: now), now: now), now: now), homeSet: habits.homeSet, minutes: habits.homeByMinutes(on: day.dayKey), now: now)
         let stretch = StretchSplit.today(history: questHistory, dayKey: day.dayKey)
-        let fixed = restDay ? screen : DailyStretch.ensure(in: DailyFiveK.ensure(in: screen, startDayKey: fiveKStartDayKey, now: now), now: now, day: stretch)
-        return PenaltyQuests.ensure(
+        // Burpees and Stretching hold every day, rest days too: a rest day takes only the gym. The earned 5K skips a rest day.
+        let fixed = DailyStretch.ensure(in: restDay ? RunBurpees.addingRestDayRow(screen, now: now) : DailyFiveK.ensure(in: screen, startDayKey: fiveKStartDayKey, now: now), now: now, day: stretch)
+        // Burpees are the default for the day's 10K, once the penalty is known (`defaultingToBurpees`).
+        return defaultingToBurpees(PenaltyQuests.ensure(
             in: measured(fixed),
             open: player.penaltyOpen,
             band: trainingBand,
             catalog: catalog,
             now: now
-        )
+        ))
     }
 
     /// A day that is built again gets new Screen Time and Stretching rows. They take the day's saved readings and

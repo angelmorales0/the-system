@@ -4,7 +4,6 @@ import SwiftUI
 /// and every connection with its checkbox.
 struct StatusSettingsSheet: View {
     @EnvironmentObject private var store: GameStore
-    @State private var confirmRest = false
     @State private var showShields = false
     @State private var showScreenTime = false
     @State private var showAppIcon = false
@@ -15,7 +14,7 @@ struct StatusSettingsSheet: View {
     var body: some View {
         QuestSheet(title: "Settings") {
             VStack(spacing: 20) {
-                restDayButton
+                restDaysRow
                 Toggle(isOn: Binding(
                     get: { store.snapshot.noGymToday },
                     set: { store.setNoGym($0) }
@@ -53,12 +52,6 @@ struct StatusSettingsSheet: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Home by starts tomorrow and holds every day, rest days too. The System needs Always location access; it saves only when you come home and leave.")
-        }
-        .confirmationDialog("Use one rest day?", isPresented: $confirmRest, titleVisibility: .visible) {
-            Button("Use rest day") { store.useRestDay() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Today becomes a rest day. Finished quests stay done.")
         }
         .sheet(isPresented: $showShields, onDismiss: { SystemSound.systemClose.play() }) {
             PenaltyTargetsSheet()
@@ -101,36 +94,29 @@ struct StatusSettingsSheet: View {
         .accessibilityIdentifier("setHomeButton")
     }
 
-    /// This week's free rest days: the ones left, out of the 2 each week gives.
-    private var restDayButton: some View {
+    /// Rest days are automatic: every Saturday and Sunday. A broken contract can take one (Sunday first).
+    private var restDaysRow: some View {
         let day = store.snapshot.bundle.dayKey
-        let left = store.snapshot.restDaysLeft(on: day)
-        return Button {
-            confirmRest = true
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("REST DAYS")
-                        .font(.caption.weight(.semibold))
-                        .tracking(1.1)
-                        .foregroundStyle(SystemTheme.muted)
-                    Text("\(left)/\(RestDays.allowance(on: day))")
-                        .font(.title2.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                }
-                Spacer()
-                Image(systemName: "moon.fill")
-                    .font(.title2)
-                    .foregroundStyle(SystemTheme.cyan)
-                    .shadow(color: SystemTheme.cyan.opacity(0.35), radius: 4)
+        let weekend = RestDays.weekendKeys(week: RestDays.weekKey(of: day))
+        let rests = weekend.map { store.snapshot.restDue(on: $0) }
+        let label = rests == [true, true] ? "SAT · SUN" : rests == [true, false] ? "SAT" : rests == [false, true] ? "SUN" : "NONE"
+        return HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("REST DAYS")
+                    .font(.caption.weight(.semibold))
+                    .tracking(1.1)
+                    .foregroundStyle(SystemTheme.muted)
+                Text(label)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.white)
             }
-            .contentShape(Rectangle())
+            Spacer()
+            Image(systemName: "moon.fill")
+                .font(.title2)
+                .foregroundStyle(SystemTheme.cyan)
+                .shadow(color: SystemTheme.cyan.opacity(0.35), radius: 4)
         }
-        .buttonStyle(.plain)
-        .disabled(left == 0 || store.snapshot.bundle.mode == .fullRecovery || store.player.penaltyOpen)
-        .opacity(left == 0 || store.snapshot.bundle.mode == .fullRecovery ? 0.45 : 1)
-        .accessibilityIdentifier("restDayButton")
+        .accessibilityIdentifier("restDaysRow")
     }
 
     /// Every link opens a System window, so each one plays the open cue.
