@@ -62,7 +62,7 @@ enum NoGymDay {
     }
 
     private static func isSwappable(_ quest: Quest) -> Bool {
-        quest.kind == .daily && quest.id != DailyStretch.questId
+        quest.kind == .daily && quest.id != DailyStretch.questId && !DailyFiveK.isRow(quest)
     }
 
     /// A fresh copy of the day's 10K, or the catalog's 10K when the day has none.

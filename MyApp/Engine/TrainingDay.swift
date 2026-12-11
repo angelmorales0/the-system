@@ -80,11 +80,13 @@ enum TrainingDay {
     /// Penalty rows, Stretching, and Screen Time always stay.
     static func cappingWorkouts(_ bundle: QuestBundle) -> QuestBundle {
         func isWorkout(_ quest: Quest) -> Bool { quest.kind == .daily && quest.id != DailyStretch.questId && quest.id != ScreenTime.questId }
+        // The earned daily 5K always stays, and it does not count toward the cap.
+        func capped(_ quest: Quest) -> Bool { isWorkout(quest) && !DailyFiveK.isRow(quest) }
         guard !bundle.quests.contains(where: { isWorkout($0) && $0.status == .completed }) else { return bundle }
         var copy = bundle
         let gym = copy.quests.contains { isWorkout($0) && isStrength($0) } ? 1 : 0
-        while copy.quests.filter({ isWorkout($0) && isRaceRun($0) }).count + gym > maxWorkouts {
-            let runs = copy.quests.indices.filter { isWorkout(copy.quests[$0]) && isRaceRun(copy.quests[$0]) }
+        while copy.quests.filter({ capped($0) && isRaceRun($0) }).count + gym > maxWorkouts {
+            let runs = copy.quests.indices.filter { capped(copy.quests[$0]) && isRaceRun(copy.quests[$0]) }
             let fiveK = runs.last { copy.quests[$0].verification.params["minDistanceMeters"]?.doubleValue == fiveKMeters }
             guard let index = fiveK ?? runs.last else { break }
             copy.quests.remove(at: index)

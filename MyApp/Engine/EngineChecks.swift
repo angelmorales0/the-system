@@ -13,7 +13,7 @@ enum EngineChecks {
             + TrainingHistory.check() + HitPoints.check() + Fatigue.check()
             + AgilityHevy.check() + WhoopRecovery.check() + EnduranceEfforts.check() + ZoneTwo.check() + StatInputLoader.check()
             + EndedDayRules.check() + WorkoutClaimRules.check() + RebuiltRowRules.check() + PlanAndLockRules.check()
-            + HevyRoutine.check() + HabitRules.check() + HabitEditor.check() + RunBurpees.check() + DailySteps.check() + DailyCalories.check() + DailyContract.check() + DailyLines.check()
+            + HevyRoutine.check() + HabitRules.check() + HabitEditor.check() + RunBurpees.check() + DailySteps.check() + DailyCalories.check() + DailyFiveK.check() + DailyContract.check() + DailyLines.check()
         PenaltyHold.firstDay = hold
         PenaltyQuests.choiceOverride = nil
         return ruleProblems + PenaltyHold.check() + DayClockRules.check()

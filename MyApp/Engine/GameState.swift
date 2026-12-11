@@ -48,6 +48,8 @@ struct GameSnapshot: Codable, Equatable {
     var noGymDayKey: String?
     /// Today's 10K runs done as 333 burpees instead (`RunBurpees`), with the runs as they were.
     var burpeeSwap: BurpeeSwap?
+    /// The first quest day with the daily 5K Run, earned by 7 days of 333 burpees (`DailyFiveK`). Never cleared.
+    var fiveKStartDayKey: String?
     /// Quest day whose plan the planner wrote for "No gym today". That plan has no lifts, so "No gym" off drops it.
     var noGymPlanDayKey: String?
     /// Quest day the planner made the week's rest day. `restDue` then locks it to Full Recovery.
@@ -850,7 +852,7 @@ struct GameSnapshot: Codable, Equatable {
     func withoutRunWhenWindowFull(_ day: QuestBundle) -> QuestBundle {
         guard day.mode == .performanceTraining, loggedRunKm(before: day.dayKey) >= Double(TrainingDay.runKmPer7Days) else { return day }
         var copy = day
-        copy.quests.removeAll { $0.kind == .daily && TrainingDay.isRaceRun($0) && $0.status != .completed && $0.progress.current == 0 }
+        copy.quests.removeAll { $0.kind == .daily && !DailyFiveK.isRow($0) && TrainingDay.isRaceRun($0) && $0.status != .completed && $0.progress.current == 0 }
         return copy
     }
 
@@ -866,8 +868,9 @@ struct GameSnapshot: Codable, Equatable {
         }
         let screen = HomeBy.ensure(in: DailyContract.ensure(in: DailyCalories.ensure(in: DailySteps.ensure(in: ScreenTime.ensure(in: day, now: now), now: now), now: now), now: now), homeSet: habits.homeSet, minutes: habits.homeByMinutes(on: day.dayKey), now: now)
         let stretch = StretchSplit.today(history: questHistory, dayKey: day.dayKey)
+        let fixed = restDay ? screen : DailyStretch.ensure(in: DailyFiveK.ensure(in: screen, startDayKey: fiveKStartDayKey, now: now), now: now, day: stretch)
         return PenaltyQuests.ensure(
-            in: measured(restDay ? screen : DailyStretch.ensure(in: screen, now: now, day: stretch)),
+            in: measured(fixed),
             open: player.penaltyOpen,
             band: trainingBand,
             catalog: catalog,
@@ -940,7 +943,7 @@ extension GameSnapshot {
         case finance
         case fullRecoveryDayKey, queuedFullRecoveryDayKey
         case hiddenUnlocks
-        case noGymDayKey, burpeeSwap, noGymPlanDayKey, plannerRestDayKey, plannerRestReason, restDayKeys
+        case noGymDayKey, burpeeSwap, fiveKStartDayKey, noGymPlanDayKey, plannerRestDayKey, plannerRestReason, restDayKeys
         case questHistory, screenTime, stretchChecks
         case hitPoints, fatigue, endedDay
         case habits
@@ -964,6 +967,7 @@ extension GameSnapshot {
         hiddenUnlocks = try container.decodeIfPresent(LossyArray<HiddenQuestUnlock>.self, forKey: .hiddenUnlocks)?.elements ?? []
         noGymDayKey = try container.decodeIfPresent(String.self, forKey: .noGymDayKey)
         burpeeSwap = try container.decodeIfPresent(BurpeeSwap.self, forKey: .burpeeSwap)
+        fiveKStartDayKey = try container.decodeIfPresent(String.self, forKey: .fiveKStartDayKey)
         noGymPlanDayKey = try container.decodeIfPresent(String.self, forKey: .noGymPlanDayKey)
         plannerRestDayKey = try container.decodeIfPresent(String.self, forKey: .plannerRestDayKey)
         plannerRestReason = try container.decodeIfPresent(String.self, forKey: .plannerRestReason)
@@ -997,6 +1001,7 @@ extension GameSnapshot {
         try container.encode(hiddenUnlocks, forKey: .hiddenUnlocks)
         try container.encodeIfPresent(noGymDayKey, forKey: .noGymDayKey)
         try container.encodeIfPresent(burpeeSwap, forKey: .burpeeSwap)
+        try container.encodeIfPresent(fiveKStartDayKey, forKey: .fiveKStartDayKey)
         try container.encodeIfPresent(noGymPlanDayKey, forKey: .noGymPlanDayKey)
         try container.encodeIfPresent(plannerRestDayKey, forKey: .plannerRestDayKey)
         try container.encodeIfPresent(plannerRestReason, forKey: .plannerRestReason)

@@ -966,6 +966,11 @@ final class GameStore: ObservableObject {
             current.inputs = inputs
             self.statInputs = current
             self.statHistoriesLoaded = true
+            // 7 days of 333 burpees in Hevy earn the daily 5K Run, from the day after the 7th.
+            if self.snapshot.unlockFiveK(workouts: inputs.hevyWorkouts + self.dayData.hevy.workouts, todayKey: self.snapshot.bundle.dayKey),
+               self.snapshot.fiveKStartDayKey.map({ $0 <= self.snapshot.bundle.dayKey }) == true {
+                self.snapshot.bundle = self.snapshot.finished(self.snapshot.bundle, catalog: self.catalog, now: now)
+            }
             self.recomputeStatLevels(now: now)
             self.persist()
             // The Hevy history is here now: it names the player's own exercises and last weights.
