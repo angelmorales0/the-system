@@ -8,11 +8,8 @@ import Foundation
 /// "was anything done today?" do not count it.
 enum DailyCalories {
     static let questId = "daily_calories"
-    /// Shown with no count: the screen and the widget draw only the check or the red X (`showsCount`).
+    /// Shown as `Nutrition [1,118/2,000]`: the count with no "kcal".
     static let title = "Nutrition"
-
-    /// The row's kcal count stays in the data, for the checks and the record, but no screen shows it.
-    static func showsCount(_ quest: Quest) -> Bool { quest.id != questId }
     static let limit = 2_000
     static let unit = "kcal"
 
@@ -58,12 +55,12 @@ enum DailyCalories {
             return ["a fresh day should hold the Calories row after the steps row, got \(ids)"]
         }
         func row() -> Quest? { day.bundle.quests.first { $0.id == questId } }
-        if row()?.title != "Nutrition" || row().map(showsCount) != false { errors.append("the row should read Nutrition with no count shown") }
+        if row()?.title != "Nutrition" { errors.append("the row should read Nutrition") }
         var renamed = day.bundle
         if let index = renamed.quests.firstIndex(where: { $0.id == questId }) { renamed.quests[index].title = "Calories" }
         if ensure(in: renamed, now: noon).quests.first(where: { $0.id == questId })?.title != "Nutrition" { errors.append("a saved Calories row should read Nutrition") }
-        if row()?.kind != .daily || row()?.status != .pending || row()?.progress.bracketLabel != "[0/2,000 kcal]" || !day.bundle.openRequired.allSatisfy({ $0.id != questId }) {
-            errors.append("a fresh Calories row should be daily, open, not a missed quest, and read [0/2,000 kcal], got \(String(describing: row()?.progress.bracketLabel))")
+        if row()?.kind != .daily || row()?.status != .pending || row()?.progress.bracketLabel != "[0/2,000]" || !day.bundle.openRequired.allSatisfy({ $0.id != questId }) {
+            errors.append("a fresh Calories row should be daily, open, not a missed quest, and read [0/2,000], got \(String(describing: row()?.progress.bracketLabel))")
         }
         if day.finished(day.bundle, catalog: catalog, now: noon).quests.filter({ $0.id == questId }).count != 1 {
             errors.append("a rebuilt day should hold one Calories row")
@@ -76,8 +73,8 @@ enum DailyCalories {
         let skip: Set<VerificationMethod> = [.manualConfirm, .timerSession]
         // Under the limit: checked, with the count.
         day.checkOpenRows(integrations: data(1_234), now: noon, skipping: skip)
-        if row()?.status != .pending || row()?.progress.bracketLabel != "[1,234/2,000 kcal]" {
-            errors.append("1,234 kcal should stay open and read [1,234/2,000 kcal], got \(String(describing: row()?.progress.bracketLabel))")
+        if row()?.status != .pending || row()?.progress.bracketLabel != "[1,234/2,000]" {
+            errors.append("1,234 kcal should stay open and read [1,234/2,000], got \(String(describing: row()?.progress.bracketLabel))")
         }
         // A failed read changes nothing. 2,000 is still under.
         day.checkOpenRows(integrations: data(nil, access: .unreadable), now: noon, skipping: skip)
@@ -85,8 +82,8 @@ enum DailyCalories {
         if row()?.status != .pending || row()?.progress.current != 2_000 { errors.append("2,000 kcal should stay open") }
         // Over: fails, shows the real count, and misses the required set.
         day.checkOpenRows(integrations: data(2_150), now: noon, skipping: skip)
-        if row()?.status != .failed || row()?.progress.bracketLabel != "[2,150/2,000 kcal]" {
-            errors.append("2,150 kcal should fail the row and read [2,150/2,000 kcal], got \(String(describing: row()?.status)) \(String(describing: row()?.progress.bracketLabel))")
+        if row()?.status != .failed || row()?.progress.bracketLabel != "[2,150/2,000]" {
+            errors.append("2,150 kcal should fail the row and read [2,150/2,000], got \(String(describing: row()?.status)) \(String(describing: row()?.progress.bracketLabel))")
         }
         if !day.bundle.openRequired.contains(where: { $0.id == questId }) { errors.append("a failed Calories row should miss the required set") }
         // A food entry fixed in MacroFactor brings it back under.

@@ -72,31 +72,6 @@ enum RunBurpees {
         isBurpeeRow(quest) && quest.status == .pending && quest.progress.current == 0
     }
 
-    /// A rest day has no gym and no planned run, but burpees hold every day: it gets one 10K row, which
-    /// `defaultingToBurpees` makes the day's burpees. The swap can still pick the run.
-    static func addingRestDayRow(_ bundle: QuestBundle, now: Date) -> QuestBundle {
-        guard !bundle.quests.contains(where: { isBurpeeRow($0) || ($0.kind == .daily && NoGymDay.isTenK($0)) }) else { return bundle }
-        var copy = bundle
-        let row = Quest(
-            id: "q_\(bundle.dayKey)_rest_burpees",
-            title: TrainingDay.tenKTitle,
-            kind: .daily,
-            stat: .END,
-            verification: VerificationSpec(method: .stravaActivity, params: [
-                "types": .array([.string("Run")]),
-                "minDistanceMeters": .number(TrainingDay.tenKMeters),
-            ]),
-            deadline: QuestDay.endOfDay(now),
-            difficulty: .normal,
-            mode: bundle.mode,
-            progress: QuestProgress(current: 0, target: 10, unit: "km"),
-            status: .pending,
-            assignedAt: now
-        )
-        copy.quests.insert(row, at: min(copy.workoutInsertIndex, copy.quests.count))
-        return copy
-    }
-
     /// The 10K Run a burpee row came from, built again when no copy was saved (a row that was burpees by default).
     static func run(from row: Quest) -> Quest {
         var run = row

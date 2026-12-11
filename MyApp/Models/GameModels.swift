@@ -140,13 +140,11 @@ struct QuestProgress: Codable, Equatable {
     var target: Double
     var unit: String
 
-    /// Matches the existing row style: `[0/6]`, `[0/10min]`, `[0/150g]`. Steps group the thousands: `[8,234/15,000]`.
+    /// Matches the existing row style: `[0/6]`, `[0/10min]`, `[0/150g]`. Steps and kcal group the thousands and show
+    /// no unit: `[8,234/15,000]`, `[1,118/2,000]`.
     var bracketLabel: String {
-        if unit == "steps" {
+        if unit == "steps" || unit == "kcal" {
             return "[\(Self.grouped(current))/\(Self.grouped(target))]"
-        }
-        if unit == "kcal" {
-            return "[\(Self.grouped(current))/\(Self.grouped(target)) kcal]"
         }
         let currentText = Self.figure(current)
         let targetText = Self.figure(target)

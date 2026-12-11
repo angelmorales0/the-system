@@ -649,7 +649,6 @@ final class GameStore: ObservableObject {
     var optionalQuests: [Quest] { bundle.optionalQuests }
 
     func rowLabel(for quest: Quest) -> String {
-        guard DailyCalories.showsCount(quest) else { return "" }
         guard quest.status != .completed,
               let started = snapshot.runningTimers.first(where: { $0.questId == quest.id })?.startedAt else {
             return quest.progress.bracketLabel

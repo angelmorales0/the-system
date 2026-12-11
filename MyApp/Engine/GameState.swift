@@ -211,7 +211,7 @@ struct GameSnapshot: Codable, Equatable {
     /// True when ending the day now would open a penalty.
     var missesRequiredSet: Bool {
         let missed = !bundle.openRequired.isEmpty
-        // A token day forgives every row. A weekend rest day has no gym, but its burpees, Stretching, and daily rows still count.
+        // A token day forgives every row. A weekend rest day still counts its Screen Time, 15K Steps, and Nutrition.
         let waived = (bundle.mode == .fullRecovery && !isRestDay) || signals.spendingFullRecovery || fullRecoveryDayKey == bundle.dayKey
         // Home by is a Systems row, not a quest: it opens no penalty.
         return missed && !waived
@@ -837,7 +837,7 @@ struct GameSnapshot: Codable, Equatable {
         return copy
     }
 
-    /// Adds the fixed rows: Screen Time, Stretching (rest days too), then any open penalty.
+    /// Adds the fixed rows: Screen Time, Steps, Nutrition, the contract, Stretching (not on a rest day), then any open penalty.
     /// On a "No gym today" day, the lifts first give way to a second 10K. A day holds at most two workouts.
     func finished(_ bundle: QuestBundle, catalog: FallbackCatalog, now: Date) -> QuestBundle {
         let base = keepingBurpeeSwaps(TrainingDay.cappingWorkouts(noGymDayKey == bundle.dayKey ? NoGymDay.cardioOnly(bundle, now: now) : bundle))
@@ -849,8 +849,11 @@ struct GameSnapshot: Codable, Equatable {
         }
         let screen = HomeBy.ensure(in: DailyContract.ensure(in: DailyCalories.ensure(in: DailySteps.ensure(in: ScreenTime.ensure(in: day, now: now), now: now), now: now), now: now), homeSet: habits.homeSet, minutes: habits.homeByMinutes(on: day.dayKey), now: now)
         let stretch = StretchSplit.today(history: questHistory, dayKey: day.dayKey)
-        // Burpees and Stretching hold every day, rest days too: a rest day takes only the gym. The earned 5K skips a rest day.
-        let fixed = DailyStretch.ensure(in: restDay ? RunBurpees.addingRestDayRow(screen, now: now) : DailyFiveK.ensure(in: screen, startDayKey: fiveKStartDayKey, now: now), now: now, day: stretch)
+        // A rest day (Saturday and Sunday) holds only Screen Time, 15K Steps, and Nutrition, plus the Home by row of the
+        // Systems page and any row already done. Training days add the earned 5K and Stretching.
+        let fixed = restDay
+            ? QuestBundle.restDayRows(screen)
+            : DailyStretch.ensure(in: DailyFiveK.ensure(in: screen, startDayKey: fiveKStartDayKey, now: now), now: now, day: stretch)
         // Burpees are the default for the day's 10K, once the penalty is known (`defaultingToBurpees`).
         return defaultingToBurpees(PenaltyQuests.ensure(
             in: measured(fixed),
@@ -1089,5 +1092,17 @@ enum PenaltyHold {
         if missed(lastHeld)?.player.penaltyOpen != false { errors.append("a missed \(lastHeld) should open no penalty") }
         if missed(firstDay)?.player.penaltyOpen != true { errors.append("a missed \(firstDay) should open the penalty") }
         return errors
+    }
+}
+
+extension QuestBundle {
+    /// The rows a rest day keeps: Screen Time, 15K Steps, Nutrition, the Home by row (on the Systems page), and any
+    /// row already done.
+    static let restDayIds: Set<String> = [ScreenTime.questId, DailySteps.questId, DailyCalories.questId, HomeBy.questId]
+
+    static func restDayRows(_ bundle: QuestBundle) -> QuestBundle {
+        var copy = bundle
+        copy.quests.removeAll { !restDayIds.contains($0.id) && $0.status != .completed && $0.kind != .penalty }
+        return copy
     }
 }
