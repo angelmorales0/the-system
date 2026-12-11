@@ -22,12 +22,12 @@ enum PenaltyDecay {
     static let fastBeat = 1.2
 
     static let threatEnding = "Run 10 km and ensure your safety."
-    static let burpeeEnding = "Do \(PenaltyQuests.burpeeReps) burpees and ensure your safety."
+    static func burpeeEnding(reps: Int) -> String { "Do \(reps) burpees and ensure your safety." }
     static let threatMaxCharacters = 160
 
     /// The screen's two sentences: the day's fault from `DailyLines.threats`, then the run, or the burpees.
     static func threatLine(dayKey: String, burpees: Bool = false) -> String {
-        "\(DailyLines.threat(dayKey: dayKey)) \(burpees ? burpeeEnding : threatEnding)"
+        "\(DailyLines.threat(dayKey: dayKey)) \(burpees ? burpeeEnding(reps: PenaltyQuests.burpeeReps(on: dayKey)) : threatEnding)"
     }
 
     static func hours(since startedAt: Date, now: Date) -> Double {

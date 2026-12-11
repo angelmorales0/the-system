@@ -263,13 +263,13 @@ final class GameStore: ObservableObject {
     }
 
     /// From the penalty screen: one token ends the open penalty. The cleared cue plays from the flag change.
-    /// "Unable to go outside": the open Penalty 10K becomes 333 burpees, checked in Hevy. Then it checks Hevy at once.
+    /// "Unable to go outside": the open Penalty 10K becomes the day's burpees, checked in Hevy. Then it checks Hevy at once.
     func swapPenaltyToBurpees(now: Date = .now) {
         guard !startedNewDay(now: now) else { return }
         let swapped = PenaltyQuests.swapToBurpees(in: snapshot.bundle, now: now)
         verificationNote = swapped == snapshot.bundle
             ? "Today's run is already burpees. Burpees count for one quest only, so the penalty stays a run."
-            : "The penalty is now \(PenaltyQuests.burpeeReps) burpees. Log them in Hevy as \"\(PenaltyQuests.burpeeExercise)\"."
+            : "The penalty is now \(PenaltyQuests.burpeeReps(on: snapshot.bundle.dayKey)) burpees. Log them in Hevy as \"\(PenaltyQuests.burpeeExercise)\"."
         snapshot.bundle = swapped
         clock = now
         persist()
@@ -277,7 +277,7 @@ final class GameStore: ObservableObject {
         refreshForToday(now: now)
     }
 
-    /// The day's 10K Run becomes 333 burpees, or the burpees become the run again. The routine in Hevy follows.
+    /// The day's 10K Run becomes the day's burpees, or the burpees become the run again. The routine in Hevy follows.
     func setRunAsBurpees(id: String, _ burpees: Bool, now: Date = .now) {
         guard !startedNewDay(now: now) else { return }
         var next = snapshot
@@ -966,7 +966,7 @@ final class GameStore: ObservableObject {
             current.inputs = inputs
             self.statInputs = current
             self.statHistoriesLoaded = true
-            // 7 days of 333 burpees in Hevy earn the daily 5K Run, from the day after the 7th.
+            // 7 days of the day's burpees in Hevy earn the daily 5K Run, from the day after the 7th.
             if self.snapshot.unlockFiveK(workouts: inputs.hevyWorkouts + self.dayData.hevy.workouts, todayKey: self.snapshot.bundle.dayKey),
                self.snapshot.fiveKStartDayKey.map({ $0 <= self.snapshot.bundle.dayKey }) == true {
                 self.snapshot.bundle = self.snapshot.finished(self.snapshot.bundle, catalog: self.catalog, now: now)

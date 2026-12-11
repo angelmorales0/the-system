@@ -8,7 +8,7 @@ import SwiftUI
 /// gray creeps in from the edges, the edge turns blood red and pulses, then everything outside blurs.
 /// There is no close button. The screen leaves when the penalty is verified (the run from Apple Health or Strava,
 /// the burpees from Hevy), or when the player spends one Full Recovery token on it.
-/// A run that has not started can be swapped for 333 burpees with "Unable to go outside".
+/// A run that has not started can be swapped for the day's burpees with "Unable to go outside".
 struct PenaltyQuestView: View {
     @EnvironmentObject private var store: GameStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -106,7 +106,7 @@ struct PenaltyQuestView: View {
         VStack(spacing: 0) {
             QuestInfoHeader()
             Spacer().frame(height: 18)
-            GhostText(Text("[Urgent Quest: \(Text(burpees ? "\(PenaltyQuests.burpeeReps) Burpees." : "10K Run.").bold().italic())]"), font: .footnote, alignment: .center, ghost: ghost)
+            GhostText(Text("[Urgent Quest: \(Text(burpees ? "\(burpeeReps) Burpees." : "10K Run.").bold().italic())]"), font: .footnote, alignment: .center, ghost: ghost)
             Spacer().frame(height: 26)
             VStack(spacing: 3) {
                 GhostText(Text("GOAL").tracking(3), font: .system(.title2).weight(.medium), alignment: .center, ghost: ghost)
@@ -122,7 +122,7 @@ struct PenaltyQuestView: View {
                 .shadow(color: QuestLight.blue.opacity(0.7), radius: 6)
             Spacer().frame(height: 26)
             HStack(spacing: 11) {
-                Text(burpees ? "\(PenaltyQuests.burpeeReps) BURPEES" : "10K RUN")
+                Text(burpees ? "\(burpeeReps) BURPEES" : "10K RUN")
                     .tracking(1.6)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(progress)
@@ -136,7 +136,7 @@ struct PenaltyQuestView: View {
             .shadow(color: QuestLight.cyan.opacity(0.6), radius: 5)
             .accessibilityElement(children: .combine)
             if burpees {
-                Text("Log them in Hevy as \"\(PenaltyQuests.burpeeExercise)\". Every set counts toward \(PenaltyQuests.burpeeReps).")
+                Text("Log them in Hevy as \"\(PenaltyQuests.burpeeExercise)\". Every set counts toward \(burpeeReps).")
                     .font(.caption2)
                     .foregroundStyle(QuestLight.ink.opacity(0.6))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -153,6 +153,8 @@ struct PenaltyQuestView: View {
     }
 
     private var burpees: Bool { PenaltyQuests.isBurpees(quest) }
+    /// Today's burpee count: 200, or 333 from 2027-01-20.
+    private var burpeeReps: Int { PenaltyQuests.burpeeReps(on: store.snapshot.bundle.dayKey) }
 
     /// The run can still become burpees: it is open and no kilometer is logged yet.
     private var canGoIndoors: Bool {
@@ -160,7 +162,7 @@ struct PenaltyQuestView: View {
             && !store.bundle.quests.contains { RunBurpees.isBurpeeRow($0) }
     }
 
-    /// Swaps the open run for 333 burpees. Asks first; it cannot be undone.
+    /// Swaps the open run for the day's burpees. Asks first; it cannot be undone.
     private var indoorsButton: some View {
         Button { confirmIndoors = true } label: {
             Text("UNABLE TO GO OUTSIDE")
@@ -172,11 +174,11 @@ struct PenaltyQuestView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("penaltyIndoorsButton")
-        .confirmationDialog("Do \(PenaltyQuests.burpeeReps) burpees instead?", isPresented: $confirmIndoors, titleVisibility: .visible) {
-            Button("Switch to \(PenaltyQuests.burpeeReps) burpees") { store.swapPenaltyToBurpees() }
+        .confirmationDialog("Do \(burpeeReps) burpees instead?", isPresented: $confirmIndoors, titleVisibility: .visible) {
+            Button("Switch to \(burpeeReps) burpees") { store.swapPenaltyToBurpees() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The 10K run becomes \(PenaltyQuests.burpeeReps) burpees, logged in Hevy as \"\(PenaltyQuests.burpeeExercise)\". You cannot switch back.")
+            Text("The 10K run becomes \(burpeeReps) burpees, logged in Hevy as \"\(PenaltyQuests.burpeeExercise)\". You cannot switch back.")
         }
     }
 

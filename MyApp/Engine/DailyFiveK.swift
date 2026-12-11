@@ -1,7 +1,7 @@
 import Foundation
 
-/// A daily 5K Run that the player earns with burpees: 7 quest days in a row, each with at least 333 "Burpee" reps in
-/// Hevy, add a 5K Run to every day after the 7th. Any burpees count: the 10K swap row, a burpee penalty, or extra sets.
+/// A daily 5K Run that the player earns with burpees: 7 quest days in a row, each with at least that day's "Burpee" reps in
+/// Hevy (200, or 333 from 2027-01-20, see `BurpeeTarget`), add a 5K Run to every day after the 7th. Any burpees count: the 10K swap row, a burpee penalty, or extra sets.
 /// Once earned it stays, so the start day is saved (`GameSnapshot.fiveKStartDayKey`) and never cleared.
 ///
 /// The row is a plain Strava 5K run with its own id. It sits after the day's other runs, so a real run fills the
@@ -10,7 +10,6 @@ import Foundation
 enum DailyFiveK {
     static let questId = "daily_5k"
     static let streakDays = 7
-    static let reps = RunBurpees.reps
 
     static func isRow(_ quest: Quest) -> Bool { quest.id == questId }
 
@@ -60,12 +59,12 @@ enum DailyFiveK {
     }
 
     /// The day the 5K starts, when the 7 days that end on `todayKey` (or, while today has too few, on the day
-    /// before) each hold 333 burpees. The 5K starts the day after the streak's last day. Nil when there is no streak.
+    /// before) each hold their day's burpees. The 5K starts the day after the streak's last day. Nil when there is no streak.
     static func earnedStart(workouts: [HevyWorkout], todayKey: String) -> String? {
         let days = burpeeReps(workouts)
-        let last = (days[todayKey] ?? 0) >= reps ? todayKey : QuestDay.key(byAddingDays: -1, to: todayKey)
+        let last = (days[todayKey] ?? 0) >= BurpeeTarget.reps(on: todayKey) ? todayKey : QuestDay.key(byAddingDays: -1, to: todayKey)
         let streak = (0..<streakDays).map { QuestDay.key(byAddingDays: -$0, to: last) }
-        guard streak.allSatisfy({ (days[$0] ?? 0) >= reps }) else { return nil }
+        guard streak.allSatisfy({ (days[$0] ?? 0) >= BurpeeTarget.reps(on: $0) }) else { return nil }
         return QuestDay.key(byAddingDays: 1, to: last)
     }
 
@@ -80,22 +79,33 @@ enum DailyFiveK {
                 HevyExercise(title: title, templateId: nil, sets: sets.map { HevySet(type: "normal", reps: $0) }),
             ])
         }
-        func week(endingDaysAgo ago: Int, sets: [Int] = [200, 133]) -> [HevyWorkout] {
-            (0..<streakDays).map { workout(QuestDay.key(byAddingDays: -(ago + $0), to: today), sets) }
+        func week(endingDaysAgo ago: Int, sets: [Int] = [120, 80], to end: String? = nil) -> [HevyWorkout] {
+            (0..<streakDays).map { workout(QuestDay.key(byAddingDays: -(ago + $0), to: end ?? today), sets) }
         }
 
-        // 7 days of 333, in any sets, ending today: the 5K starts tomorrow.
+        // 7 days of 200 (before 2027-01-20), in any sets, ending today: the 5K starts tomorrow.
         if earnedStart(workouts: week(endingDaysAgo: 0), todayKey: today) != QuestDay.key(byAddingDays: 1, to: today) {
-            errors.append("7 days of 333 burpees ending today should start the 5K tomorrow")
+            errors.append("7 days of 200 burpees ending today should start the 5K tomorrow")
         }
         // Ending yesterday, today not done yet: the 5K starts today.
         if earnedStart(workouts: week(endingDaysAgo: 1), todayKey: today) != today {
-            errors.append("7 days of 333 burpees ending yesterday should start the 5K today")
+            errors.append("7 days of 200 burpees ending yesterday should start the 5K today")
         }
         // A short day, a missed day, or another exercise breaks the streak.
         var short = week(endingDaysAgo: 0)
-        short[3] = workout(QuestDay.key(byAddingDays: -3, to: today), [300, 32])
-        if earnedStart(workouts: short, todayKey: today) != nil { errors.append("a day of 332 burpees should break the streak") }
+        short[3] = workout(QuestDay.key(byAddingDays: -3, to: today), [150, 49])
+        if earnedStart(workouts: short, todayKey: today) != nil { errors.append("a day of 199 burpees should break the streak") }
+        // From 2027-01-20 a day needs 333: 200 a day then is not a streak, 333 is. A week across the switch needs both.
+        let switchDay = BurpeeTarget.fullFromDayKey
+        let lateEnd = QuestDay.key(byAddingDays: 7, to: switchDay)
+        if earnedStart(workouts: week(endingDaysAgo: 0, to: lateEnd), todayKey: lateEnd) != nil { errors.append("200 a day after 2027-01-20 should not be a streak") }
+        if earnedStart(workouts: week(endingDaysAgo: 0, sets: [333], to: lateEnd), todayKey: lateEnd) == nil { errors.append("333 a day after 2027-01-20 should be a streak") }
+        let across = QuestDay.key(byAddingDays: 2, to: switchDay)
+        let mixed = (0..<streakDays).map { ago -> HevyWorkout in
+            let key = QuestDay.key(byAddingDays: -ago, to: across)
+            return workout(key, [BurpeeTarget.reps(on: key)])
+        }
+        if earnedStart(workouts: mixed, todayKey: across) != QuestDay.key(byAddingDays: 1, to: across) { errors.append("200 before 2027-01-20 and 333 after should be a streak") }
         if earnedStart(workouts: Array(week(endingDaysAgo: 0).dropLast()), todayKey: today) != nil { errors.append("6 days should not be a streak") }
         if earnedStart(workouts: week(endingDaysAgo: 2), todayKey: today) != nil { errors.append("a streak that ended two days ago should not count now") }
         let squats = (0..<streakDays).map { workout(QuestDay.key(byAddingDays: -$0, to: today), [333], title: "Squat") }
@@ -104,7 +114,7 @@ enum DailyFiveK {
         var split = week(endingDaysAgo: 0, sets: [200])
         split.append(workout(today, [133], title: "Burpee (Bodyweight)"))
         if burpeeReps(split)[today] != 333 { errors.append("two burpee workouts on one day should add to 333, got \(String(describing: burpeeReps(split)[today]))") }
-        if burpeeReps(week(endingDaysAgo: 0) + week(endingDaysAgo: 0))[today] != 333 { errors.append("a workout read twice should count once") }
+        if burpeeReps(week(endingDaysAgo: 0) + week(endingDaysAgo: 0))[today] != 200 { errors.append("a workout read twice should count once") }
 
         // Not earned: no row. Earned from today: one row, a Strava 5K, after the day's runs.
         var day = GameSnapshot.fresh(catalog: catalog, now: noon)

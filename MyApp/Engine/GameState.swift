@@ -46,9 +46,9 @@ struct GameSnapshot: Codable, Equatable {
     var hiddenUnlocks: [HiddenQuestUnlock] = []
     /// Quest day the player marked "No gym today". Lifts become one added 10K on that day only.
     var noGymDayKey: String?
-    /// Today's 10K runs done as 333 burpees instead (`RunBurpees`), with the runs as they were.
+    /// Today's 10K runs done as burpees instead (`RunBurpees`), with the runs as they were.
     var burpeeSwap: BurpeeSwap?
-    /// The first quest day with the daily 5K Run, earned by 7 days of 333 burpees (`DailyFiveK`). Never cleared.
+    /// The first quest day with the daily 5K Run, earned by 7 days of the day's burpees (`DailyFiveK`). Never cleared.
     var fiveKStartDayKey: String?
     /// Quest day whose plan the planner wrote for "No gym today". That plan has no lifts, so "No gym" off drops it.
     var noGymPlanDayKey: String?

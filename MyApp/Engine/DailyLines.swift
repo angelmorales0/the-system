@@ -93,7 +93,7 @@ enum DailyLines {
         for line in narratives where line.count > 280 || line.contains("!") || line.lowercased().contains("penalty") {
             errors.append("a narrative should be under 280 characters, calm, and not name the penalty: \(line)")
         }
-        let longest = max(PenaltyDecay.threatEnding.count, PenaltyDecay.burpeeEnding.count)
+        let longest = max(PenaltyDecay.threatEnding.count, PenaltyDecay.burpeeEnding(reps: BurpeeTarget.full).count)
         for line in threats where line.count + 1 + longest > PenaltyDecay.threatMaxCharacters || !line.contains("Player")
             || line.contains("!") || line.lowercased().contains("penalty") {
             errors.append("a threat should fit the screen, name the Player, and keep the System's voice: \(line)")

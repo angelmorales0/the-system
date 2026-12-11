@@ -173,7 +173,7 @@ enum GymSplit {
         var copy = bundle
         for index in copy.quests.indices {
             let quest = copy.quests[index]
-            // Burpees for the run are a rep total, not a lift: the set cap would cut 333 reps down.
+            // Burpees for the run are a rep total, not a lift: the set cap would cut the reps down.
             guard quest.verification.method == .hevySets, quest.id != DailyStretch.questId, quest.status != .completed,
                   !RunBurpees.isBurpeeRow(quest), let sets = quest.verification.params["sets"]?.doubleValue, sets > 0 else { continue }
             let planned = day.flatMap { exercise(of: quest, in: $0) }

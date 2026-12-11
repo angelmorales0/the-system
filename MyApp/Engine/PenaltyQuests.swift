@@ -3,14 +3,14 @@ import Foundation
 /// An open penalty (`player.penaltyOpen`) adds red `kind: .penalty` rows to the top of the normal day.
 /// It does not change the day mode. A Full Recovery day adds none; the penalty waits for the next day.
 /// While a row is open, every app is locked (see `PenaltyEnforcement`), so a run in Strava or Apple Health clears it.
-/// The row is a 10K run or 333 burpees, 50/50 by the quest day (see `choice(dayKey:)`). A run row can be swapped
+/// The row is a 10K run or the day's burpees (200, or 333 from 2027-01-20), 50/50 by the quest day (see `choice(dayKey:)`). A run row can be swapped
 /// for the burpees with "Unable to go outside" (`swapToBurpees`). Another missed day while it is open changes nothing.
 enum PenaltyQuests {
     enum Choice: Equatable { case run, burpees }
 
     static let burpeeTemplateId = "penalty_burpees"
-    static let burpeeReps = 333
-    static let burpeeTitle = "Penalty \(burpeeReps) Burpees"
+    static func burpeeReps(on dayKey: String) -> Int { BurpeeTarget.reps(on: dayKey) }
+    static func burpeeTitle(on dayKey: String) -> String { "Penalty \(burpeeReps(on: dayKey)) Burpees" }
     static let burpeeExercise = "Burpee"
 
     /// Self-checks set this so the rows they test stay the run. Nil in the app.
@@ -31,11 +31,12 @@ enum PenaltyQuests {
         quest.kind == .penalty && quest.verification.method == .hevySets
     }
 
-    /// The burpee penalty: 333 reps of Hevy's "Burpee", in one set or many, across the day's workouts.
-    static func burpeeTemplate() -> QuestTemplate {
-        QuestTemplate(
+    /// The burpee penalty: the day's reps of Hevy's "Burpee", in one set or many, across the day's workouts.
+    static func burpeeTemplate(dayKey: String) -> QuestTemplate {
+        let burpeeReps = burpeeReps(on: dayKey)
+        return QuestTemplate(
             id: burpeeTemplateId,
-            title: burpeeTitle,
+            title: burpeeTitle(on: dayKey),
             kind: .penalty,
             stat: .END,
             verification: VerificationSpec(method: .hevySets, params: ["exercise": .string(burpeeExercise), "totalReps": .number(Double(burpeeReps))]),
@@ -50,7 +51,7 @@ enum PenaltyQuests {
         guard !bundle.quests.contains(where: { RunBurpees.isBurpeeRow($0) }), let index = bundle.quests.firstIndex(where: { $0.kind == .penalty && !isBurpees($0) && $0.status != .completed && $0.progress.current == 0 })
         else { return bundle }
         var copy = bundle
-        var row = quest(from: burpeeTemplate(), bundle: bundle, now: now)
+        var row = quest(from: burpeeTemplate(dayKey: bundle.dayKey), bundle: bundle, now: now)
         var number = 2
         let base = row.id
         while copy.quests.contains(where: { $0.id == row.id }) {
@@ -69,7 +70,7 @@ enum PenaltyQuests {
               !bundle.quests.contains(where: { $0.kind == .penalty && $0.status != .completed }) else { return bundle }
         var copy = bundle
         var rows: [Quest] = []
-        let templates = choice(dayKey: bundle.dayKey) == .run ? catalog.penaltyTemplates(band: band) : [burpeeTemplate()]
+        let templates = choice(dayKey: bundle.dayKey) == .run ? catalog.penaltyTemplates(band: band) : [burpeeTemplate(dayKey: bundle.dayKey)]
         for template in templates {
             var row = quest(from: template, bundle: bundle, now: now)
             var number = 2
@@ -153,11 +154,11 @@ extension PenaltyQuests {
             return snapshot
         }
 
-        // A burpee day: one Hevy row of 333 reps.
+        // A burpee day before 2027-01-20: one Hevy row of 200 reps.
         let burpeeDay = opened(.burpees)
         let burpeeRows = rows(in: burpeeDay.bundle)
-        if burpeeRows.count != 1 || burpeeRows.first.map(isBurpees) != true || burpeeRows.first?.progress.target != 333 {
-            errors.append("a burpee day should open one 333-burpee row, got \(burpeeRows.map(\.title))")
+        if burpeeRows.count != 1 || burpeeRows.first.map(isBurpees) != true || burpeeRows.first?.progress.target != 200 {
+            errors.append("a burpee day should open one 200-burpee row, got \(burpeeRows.map(\.title))")
         }
 
         // A run day: "Unable to go outside" swaps the open run for the burpees, once.
@@ -173,7 +174,7 @@ extension PenaltyQuests {
         if let index = started.quests.firstIndex(where: { $0.kind == .penalty }) { started.quests[index].progress.current = 2.5 }
         if swapToBurpees(in: started, now: now) != started { errors.append("a run already under way should not swap") }
 
-        // Hevy reps add up across sets and workouts: 120 + 100 is progress, 80 more clears it. Other exercises do not count.
+        // Hevy reps add up across sets and workouts: 120 is progress, 100 more clears it. Other exercises do not count.
         func hevy(_ sets: [[Int]]) -> DayIntegrationSnapshot {
             var day = DayIntegrationSnapshot.empty(dayKey: burpeeDay.bundle.dayKey)
             day.hevy = HevyDayReading(available: true, configured: true, reason: "", dayKey: burpeeDay.bundle.dayKey, workouts: sets.enumerated().map { index, reps in
@@ -189,15 +190,15 @@ extension PenaltyQuests {
             VerificationContext(now: now.addingTimeInterval(10_000), dayKey: burpeeDay.bundle.dayKey, assignedAt: now, manualConfirmsToday: 0,
                                 timerElapsedSec: nil, userConfirmed: false, integrations: integrations)
         }
-        switch verifier.evaluate(quest: row, context: context(hevy([[60, 60], [100]]))) {
-        case .progress(let current, _) where current == 220: break
-        case let other: errors.append("220 burpees should be progress 220/333, got \(other)")
+        switch verifier.evaluate(quest: row, context: context(hevy([[60, 60]]))) {
+        case .progress(let current, _) where current == 120: break
+        case let other: errors.append("120 burpees should be progress 120/200, got \(other)")
         }
-        if case .completed = verifier.evaluate(quest: row, context: context(hevy([[60, 60], [100, 113]]))) {} else {
-            errors.append("333 burpees across two workouts should clear the penalty")
+        if case .completed = verifier.evaluate(quest: row, context: context(hevy([[60, 60], [100]]))) {} else {
+            errors.append("220 burpees across two workouts should clear a 200 penalty")
         }
         let threat = PenaltyDecay.threatLine(dayKey: "2026-10-28", burpees: true)
-        if !threat.hasSuffix(PenaltyDecay.burpeeEnding) || threat.contains("10 km") {
+        if !threat.hasSuffix(PenaltyDecay.burpeeEnding(reps: 200)) || threat.contains("10 km") {
             errors.append("the burpee threat should ask for burpees, got \(threat)")
         }
         return errors
