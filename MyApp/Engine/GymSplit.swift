@@ -91,11 +91,9 @@ enum GymSplit {
         Exercise(exercise: exercise, aliases: aliases, role: .accessory, sets: sets, minReps: 0, maxReps: 0, secondsPerSet: seconds, target: target)
     }
 
-    static let bench = Day(id: "bench", name: "Bench Day", focus: "Upper body: chest, back, side delts, biceps", lowerBody: false, exercises: [
-        lift("Bench Press", .main, 2, 3...5, target: "Bench press", aliases: StrengthLevel.bench.aliases),
+    static let bench = Day(id: "bench", name: "Bench Day", focus: "Upper body: back, side delts, biceps", lowerBody: false, exercises: [
         lift("Bent Over Row", .main, 2, 5...8, target: "Barbell row", aliases: StrengthLevel.row.aliases),
         lift("Pull Up", .accessory, 4, 3...10, target: "Pull-ups", aliases: StrengthLevel.pullUps.aliases, note: pullUpVolume),
-        lift("Chest Dip", .accessory, 2, 5...8, target: "Weighted dips", aliases: StrengthLevel.dips.aliases),
         lift("Lateral Raise", .accessory, 3, 8...12, target: "Lateral raise", aliases: StrengthLevel.lateralRaise.aliases),
         lift("Bicep Curl", .accessory, 3, 8...12, target: "Dumbbell curl", aliases: StrengthLevel.curl.aliases),
     ])
@@ -129,8 +127,8 @@ enum GymSplit {
         // The heavy hinge first, while fresh. Lying leg curls later train the knee-flexion side of the hamstrings.
         lift("Deadlift", .main, 2, 3...5, target: StrengthLevel.deadlift.category, aliases: StrengthLevel.deadlift.aliases,
              note: "Conventional deadlift. One top set at about RPE 8, then a back-off set. Brace hard; stop before form breaks."),
-        // Chest and triceps, three days before the next Bench Day, with Arms Day (no pressing) between.
-        support("Incline Bench Press", 2, 8...12, muscle: "Chest", aliases: ["incline bench press", "incline dumbbell press"],
+        // Chest and triceps: the split's only chest work, so 3 sets.
+        support("Incline Bench Press", 3, 8...12, muscle: "Chest", aliases: ["incline bench press", "incline dumbbell press"],
                 note: "Dumbbells, 30-45° incline. Upper chest, which the flat bench misses. 1-2 reps in reserve."),
         support("Skullcrusher", 2, 8...12, muscle: "Triceps", aliases: ["skullcrusher", "skull crusher", "lying triceps extension"],
                 note: "Triceps long head, the biggest part of the upper arm. EZ bar or dumbbells, elbows still."),
@@ -517,9 +515,10 @@ enum GymSplit {
         }
         let catalog = FallbackCatalog.bundled()
 
-        // Every exercise trains a real STR target, and every STR target is in the split but the one-arm dead hang,
-        // added on 2026-12-08. It stays a level target, done off the split.
-        let offSplit: Set<String> = [StrengthLevel.oneArmHangCategory]
+        // Every exercise trains a real STR target, and every STR target is in the split but three, which stay level
+        // targets done off the split: the one-arm dead hang (added 2026-12-08), and bench press and weighted dips
+        // (taken off Bench Day on 2026-12-11).
+        let offSplit: Set<String> = [StrengthLevel.oneArmHangCategory, "Bench press", "Weighted dips"]
         let targets = Set(StrengthLevel.evaluate(workouts: [], now: now).requirements.map(\.category)).subtracting(offSplit)
         let trained = Set(rotation.flatMap { $0.exercises.filter { !$0.support }.map(\.target) })
         if !trained.isSubset(of: targets) || trained != targets {
@@ -550,7 +549,7 @@ enum GymSplit {
         let expectedDays: [String: Int] = [
             "Lateral raise": 3, "Dumbbell curl": 3, "Toes-to-bar": 1,
             "Pull-ups": 3, "Dead hang": 3, "Squat": 1, "Overhead press": 1, "Barbell row": 1,
-            "Bench press": 1, "Weighted dips": 1, "Handstand push-ups": 1,
+            "Handstand push-ups": 1,
             "Bulgarian split squat": 1, "Pistol squats": 1, "Farmer's carry": 1, "Deadlift": 1,
         ]
         for target in targets {
@@ -566,7 +565,7 @@ enum GymSplit {
 
         // A fresh game starts at Bench Day, and the catalog day uses its exercises.
         var snapshot = GameSnapshot.fresh(catalog: catalog, now: now)
-        if snapshot.bundle.headerLine != "Bench Day" || !snapshot.bundle.quests.contains(where: { $0.title == "Bench Press 2×3-5" }) {
+        if snapshot.bundle.headerLine != "Bench Day" || !snapshot.bundle.quests.contains(where: { $0.title == "Bent Over Row 2×5-8" }) {
             errors.append("a fresh game should start on Bench Day, got \(snapshot.bundle.headerLine) \(snapshot.bundle.quests.map(\.title))")
         }
         if !snapshot.bundle.quests.contains(where: { NoGymDay.isTenK($0) }) || snapshot.bundle.quests.last?.id != DailyStretch.questId {
@@ -688,10 +687,10 @@ enum GymSplit {
     /// The player's edits, the optional mark, the day saved under the old name, and the muscle groups.
     private static func editChecks(catalog: FallbackCatalog, now: Date) -> [String] {
         var errors: [String] = []
-        // Sets: 2 for each exercise; squats, lateral raises, and curls 3; pull-ups 4, 4, and 3.
+        // Sets: 2 for each exercise; squats, lateral raises, curls, and the incline bench 3; pull-ups 4, 4, and 3.
         for day in rotation {
             for exercise in day.exercises {
-                let three = ["Squat", "Lateral raise", "Dumbbell curl"].contains(exercise.target)
+                let three = ["Squat", "Lateral raise", "Dumbbell curl"].contains(exercise.target) || exercise.exercise == "Incline Bench Press"
                 let expected = exercise.target == "Pull-ups" ? (day.id == "arms" ? 3 : 4) : three ? 3 : 2
                 if exercise.sets != expected {
                     errors.append("\(exercise.exercise) on \(day.name) should have \(expected) sets, got \(exercise.sets)")
@@ -747,8 +746,8 @@ enum GymSplit {
         if let data = try? JSONEncoder().encode(targets), (try? JSONDecoder().decode(StatTargets.self, from: data))?.split != edits {
             errors.append("the split edits should survive a save")
         }
-        if today(history: [], dayKey: "2026-10-05", edits: [editKey(day: "bench", exercise: "Chest Dip"): SplitEdit(sets: 1)])
-            .exercises.first(where: { $0.exercise == "Chest Dip" })?.sets != 1 {
+        if today(history: [], dayKey: "2026-10-05", edits: [editKey(day: "bench", exercise: "Bent Over Row"): SplitEdit(sets: 1)])
+            .exercises.first(where: { $0.exercise == "Bent Over Row" })?.sets != 1 {
             errors.append("today's split day should carry the edits")
         }
 
@@ -815,8 +814,8 @@ enum GymSplit {
             || Set(packed.exercises.filter(\.custom).map(\.exercise)) != ["Back Extension", "Glute Bridge", "Hip Thrust", "Nordic Curl"] {
             errors.append("Lower Day should take 4 goals, one in its free place and 3 in place of its support exercises, got \(packed.exercises.map(\.exercise))")
         }
-        if room(on: deadlift, goals: [hipThrust] + three) != 0 || room(on: bench, goals: []) != 0 || room(on: squat, goals: []) != 2 {
-            errors.append("room should be 0 on a full day, 0 on Bench Day, and 2 on Squat Day")
+        if room(on: deadlift, goals: [hipThrust] + three) != 0 || room(on: bench, goals: []) != 2 || room(on: press, goals: []) != 0 || room(on: squat, goals: []) != 2 {
+            errors.append("room should be 0 on a full day, 2 on Bench Day, 0 on Press Day, and 2 on Squat Day")
         }
         var targets = StatTargets()
         for goal in [hipThrust] + three where targets.add(goal) != nil {
@@ -840,10 +839,13 @@ enum GymSplit {
             errors.append("a goal with a support exercise's name should replace that exercise")
         }
 
-        // Auto picks the day of that body half with the most room: Lower Day for lower body, Arms Day for upper body.
-        if autoDay(lowerBody: true, goals: [])?.id != "deadlift" || autoDay(lowerBody: false, goals: [])?.id != "arms"
-            || autoDay(lowerBody: true, goals: targets.custom)?.id != "squat" || autoDay(lowerBody: false, goals: [lSit]) != nil {
-            errors.append("auto should pick Lower Day, Arms Day, then Squat Day, and nil when no upper day has room")
+        // Auto picks the day of that body half with the most room: Lower Day for lower body, Bench Day for upper body.
+        let benchGoals = [CustomStrengthGoal(exercise: "Ring Dip", kind: .reps, targetReps: 20, day: "bench"),
+                          CustomStrengthGoal(exercise: "Push Up", kind: .reps, targetReps: 50, day: "bench")]
+        if autoDay(lowerBody: true, goals: [])?.id != "deadlift" || autoDay(lowerBody: false, goals: [])?.id != "bench"
+            || autoDay(lowerBody: true, goals: targets.custom)?.id != "squat" || autoDay(lowerBody: false, goals: [lSit])?.id != "bench"
+            || autoDay(lowerBody: false, goals: [lSit] + benchGoals) != nil {
+            errors.append("auto should pick Lower Day, Bench Day, then Squat Day, and nil when no upper day has room")
         }
 
         // A skip counts today's split day as done yesterday and moves today to the next day, one time only.

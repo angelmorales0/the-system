@@ -774,8 +774,8 @@ enum PlanAndLockRules {
             return row.verification.params["sets"]?.doubleValue != Double(limit) || row.progress.target != Double(limit) || !row.title.contains("\(limit)×8")
         }
         if capped.isEmpty || !wrong.isEmpty || capped.first(where: { $0.title.hasPrefix("Pull Up") })?.progress.target != 4
-            || capped.first(where: { $0.title.hasPrefix("Bench Press") })?.progress.target != 2 || benchDay?.name != "Bench Day" {
-            errors.append("a day should hold the split's sets: 2 for bench, 4 for pull-ups, got \(wrong.map(\.title))")
+            || capped.first(where: { $0.title.hasPrefix("Bent Over Row") })?.progress.target != 2 || benchDay?.name != "Bench Day" {
+            errors.append("a day should hold the split's sets: 2 for the row, 4 for pull-ups, got \(wrong.map(\.title))")
         }
         // The gym row adds up sets: a lift with 2 of 3 sets counts 2, a timed row counts its share, a done row all.
         var twoSets = lift("Bench Press", sets: 3)

@@ -445,8 +445,8 @@ enum HevyRoutine {
         guard let now = QuestDay.time(on: "2026-10-05", minutes: 240) else { return ["could not build routine dates"] }
         let day = GameSnapshot.fresh(catalog: catalog, now: now)
         let lifts = day.bundle.quests.filter { $0.verification.method == .hevySets && $0.id != DailyStretch.questId }
-        guard let bench = lifts.first(where: { $0.title.hasPrefix("Bench Press") }), let pull = lifts.first(where: { $0.title.hasPrefix("Pull Up") }) else {
-            return ["a fresh day should be Bench Day with Bench Press and Pull Up, got \(lifts.map(\.title))"]
+        guard let bench = lifts.first(where: { $0.title.hasPrefix("Bent Over Row") }), let pull = lifts.first(where: { $0.title.hasPrefix("Pull Up") }) else {
+            return ["a fresh day should be Bench Day with Bent Over Row and Pull Up, got \(lifts.map(\.title))"]
         }
         func logged(_ title: String, _ id: String, kg: Double?, reps: Int, daysAgo: Double) -> HevyWorkout {
             let start = now.addingTimeInterval(-daysAgo * 86_400)
@@ -454,10 +454,10 @@ enum HevyRoutine {
             return HevyWorkout(id: "\(id)-\(daysAgo)", title: "Gym", start: start, end: start.addingTimeInterval(3_600),
                                exercises: [HevyExercise(title: title, templateId: id, sets: sets)])
         }
-        // The player benches with dumbbells now: the newest log names the Hevy exercise and its top working weight.
+        // The player rows with dumbbells now: the newest log names the Hevy exercise and its top working weight.
         let range = repRange(bench)
         let benchReps = range?.low ?? 5
-        let history = [logged("Bench Press (Barbell)", "BARBELL", kg: 80, reps: benchReps, daysAgo: 9), logged("Bench Press (Dumbbell)", "DUMBBELL", kg: 36, reps: benchReps, daysAgo: 2),
+        let history = [logged("Bent Over Row (Barbell)", "BARBELL", kg: 80, reps: benchReps, daysAgo: 9), logged("Bent Over Row (Dumbbell)", "DUMBBELL", kg: 36, reps: benchReps, daysAgo: 2),
                        logged("Pull Up", "PULLUP", kg: nil, reps: 8, daysAgo: 4), logged("Pull Up (Weighted)", "WEIGHTED", kg: 10, reps: 5, daysAgo: 2),
                        logged("Pull Up (Assisted)", "ASSISTED", kg: 30, reps: 8, daysAgo: 1)]
         guard let plan = plan(for: day.bundle, history: history, templates: ["lateral raise": "LATERAL"]) else { return ["a Bench Day should give a routine"] }
@@ -465,7 +465,7 @@ enum HevyRoutine {
         let benchPlan = plan.exercises.first { $0.name == bench.verification.params["exercise"]?.stringValue }
         if benchPlan?.templateId != "DUMBBELL" || benchPlan?.sets.count != Int(bench.verification.params["sets"]?.doubleValue ?? 0)
             || benchPlan?.sets.first?.weightKg != 36 || range == nil || benchPlan?.sets.first?.repsLow != range?.low || benchPlan?.sets.first?.repsHigh != range?.high {
-            errors.append("Bench Press should be the exercise logged last, with the row's sets and reps and the last top weight, got \(String(describing: benchPlan))")
+            errors.append("Bent Over Row should be the exercise logged last, with the row's sets and reps and the last top weight, got \(String(describing: benchPlan))")
         }
         // Bench Day's pull-ups are bodyweight volume: not the weighted log, and not the band-assisted one or its 30 kg of help.
         let pullPlan = plan.exercises.first { $0.name == pull.verification.params["exercise"]?.stringValue }
@@ -479,12 +479,12 @@ enum HevyRoutine {
             errors.append("exercises Hevy does not know should be named, not sent")
         }
         // The log is of the row's job. A light squat row (8 reps) takes no weight from the heavy day, and the heavy
-        // row takes the heavy day's. The plan's 82.5 kg goes on the barbell bench, which carried it, not on the dumbbells.
+        // row takes the heavy day's. The plan's 82.5 kg goes on the barbell row, which carried it, not on the dumbbells.
         let squats = [logged("Squat (Barbell)", "SQUAT", kg: 140, reps: 5, daysAgo: 2), logged("Squat (Barbell)", "SQUAT", kg: 90, reps: 8, daysAgo: 4)]
         let newestFirst = squats.sorted { $0.start > $1.start }
         let lightSquat = HevyRoutine.logged(name: "squat", templateId: nil, load: .any, low: 8, high: 8, plannedKg: nil, newestFirst: newestFirst)
         let heavySquat = HevyRoutine.logged(name: "squat", templateId: nil, load: .any, low: 1, high: 5, plannedKg: nil, newestFirst: newestFirst)
-        let planned = HevyRoutine.logged(name: "bench press", templateId: nil, load: .weighted, low: 5, high: 5, plannedKg: 82.5, newestFirst: history.sorted { $0.start > $1.start })
+        let planned = HevyRoutine.logged(name: "bent over row", templateId: nil, load: .weighted, low: 5, high: 5, plannedKg: 82.5, newestFirst: history.sorted { $0.start > $1.start })
         let weighted = HevyRoutine.logged(name: "pull up", templateId: nil, load: .weighted, low: 3, high: 5, plannedKg: nil, newestFirst: history.sorted { $0.start > $1.start })
         if lightSquat?.weightKg != 90 || heavySquat?.weightKg != 140 || planned?.templateId != "BARBELL" || planned?.weightKg != 82.5
             || weighted?.templateId != "WEIGHTED" || weighted?.weightKg != 10 {
@@ -510,9 +510,9 @@ enum HevyRoutine {
             errors.append("the equipment order should be barbell, free weight, machine, cable, band, with the dumbbell first for biceps and side delts, got \(order)")
         }
         // A machine log does not stay when Hevy's list has the barbell exercise. A dumbbell log stays: free weights are one group.
-        let machineBench = [logged("Bench Press (Machine)", "MACHINE", kg: 60, reps: benchReps, daysAgo: 1)]
-        let listed = HevyRoutine.plan(for: day.bundle, history: machineBench, templates: ["bench press": "BARBELL"], ranks: ["bench press": 0])
-        let keptLog = HevyRoutine.plan(for: day.bundle, history: history, templates: ["bench press": "BARBELL"], ranks: ["bench press": 0])
+        let machineBench = [logged("Bent Over Row (Machine)", "MACHINE", kg: 60, reps: benchReps, daysAgo: 1)]
+        let listed = HevyRoutine.plan(for: day.bundle, history: machineBench, templates: ["bent over row": "BARBELL"], ranks: ["bent over row": 0])
+        let keptLog = HevyRoutine.plan(for: day.bundle, history: history, templates: ["bent over row": "BARBELL"], ranks: ["bent over row": 0])
         func benchId(_ plan: Plan?) -> String? { plan?.exercises.first { $0.name == bench.verification.params["exercise"]?.stringValue }?.templateId }
         if benchId(listed) != "BARBELL" || benchId(keptLog) != "DUMBBELL" {
             errors.append("a barbell exercise in Hevy's list should come before a machine log, and a dumbbell log should stay, got \(String(describing: benchId(listed))) \(String(describing: benchId(keptLog)))")
@@ -536,7 +536,7 @@ enum HevyRoutine {
                 errors.append("a set should hold a rep range or reps, and its weight, got \(first.sortedString())")
             }
         } else {
-            errors.append("the bench press should be in the routine body")
+            errors.append("the bent over row should be in the routine body")
         }
         // Hevy's update call refuses "rep_range": null. A set with no range has no such key, in the two calls.
         let allSets = [true, false].flatMap { body(plan, create: $0)["routine"]?["exercises"]?.arrayValue ?? [] }.flatMap { $0["sets"]?.arrayValue ?? [] }
