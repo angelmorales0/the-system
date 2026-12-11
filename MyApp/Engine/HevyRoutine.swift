@@ -41,7 +41,12 @@ enum HevyRoutine {
         var templateId: String?
         var sets: [SetPlan]
         var note: String?
+        /// Hevy's rest timer between sets. Lifts, holds, and burpees get `liftRestSeconds`; stretches none.
+        var restSeconds: Int? = nil
     }
+
+    /// 2 minutes of rest between sets of every exercise of the workout.
+    static let liftRestSeconds = 120
 
     struct Plan: Equatable {
         var title: String
@@ -185,7 +190,7 @@ enum HevyRoutine {
                 set.weightKg = found != nil ? found?.weightKg : plannedKg
             }
             exercises.append(ExercisePlan(name: shown, templateId: templateId, sets: Array(repeating: fitted(set, to: templateId.flatMap { types[$0] }), count: count),
-                                          note: [quest.title, own?.note].compactMap { $0 }.joined(separator: ". ")))
+                                          note: [quest.title, own?.note].compactMap { $0 }.joined(separator: ". "), restSeconds: liftRestSeconds))
         }
         if let stretchRow = bundle.quests.first(where: { $0.id == DailyStretch.questId }), let day = StretchSplit.day(of: stretchRow) {
             for stretch in day.stretches {
@@ -245,7 +250,7 @@ enum HevyRoutine {
             .object([
                 "exercise_template_id": .string(exercise.templateId ?? ""),
                 "superset_id": .null,
-                "rest_seconds": .null,
+                "rest_seconds": exercise.restSeconds.map { .number(Double($0)) } ?? .null,
                 // No notes in Hevy: the routine holds only the exercises and their sets.
                 "notes": .null,
                 "sets": .array(exercise.sets.map { set in
@@ -537,6 +542,12 @@ enum HevyRoutine {
             }
         } else {
             errors.append("the bent over row should be in the routine body")
+        }
+        // Every lift of the workout rests 2 minutes in Hevy. Stretches have no rest timer.
+        let rests = (body(plan, create: false)["routine"]?["exercises"]?.arrayValue ?? []).map { $0["rest_seconds"] }
+        if rests.isEmpty || plan.known.contains(where: { $0.restSeconds != 120 && !StretchTime.isStretchExercise($0.name) })
+            || rests.contains(where: { $0 != .some(.number(120)) && $0 != .some(.null) }) {
+            errors.append("each lift in the routine should rest 120 s, got \(rests)")
         }
         // Hevy's update call refuses "rep_range": null. A set with no range has no such key, in the two calls.
         let allSets = [true, false].flatMap { body(plan, create: $0)["routine"]?["exercises"]?.arrayValue ?? [] }.flatMap { $0["sets"]?.arrayValue ?? [] }
