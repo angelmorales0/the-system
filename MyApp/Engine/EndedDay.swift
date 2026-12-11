@@ -73,7 +73,9 @@ extension QuestBundle {
     /// Required rows still open. The Screen Time and Stretching rows never count: they turn red when missed,
     /// but they open no penalty (Stretching since 2026-11-19).
     var openRequired: [Quest] {
-        quests.filter { $0.kind != .optional && $0.status != .completed && !$0.isBackgroundRow && $0.id != DailyStretch.questId }
+        // An open Calories row is under its limit: only a failed one counts.
+        quests.filter { $0.kind != .optional && $0.status != .completed && !$0.isBackgroundRow && $0.id != DailyStretch.questId
+            && !($0.id == DailyCalories.questId && $0.status == .pending) }
     }
 }
 

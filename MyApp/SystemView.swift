@@ -110,7 +110,7 @@ struct SystemView: View {
         let rows = goalRows
         let done = rows.filter { row in
             switch row {
-            case .quest(let quest): quest.status == .completed
+            case .quest(let quest): shownDone(quest)
             case .lifts(let lifts): lifts.filter { $0.kind != .optional }.allSatisfy { $0.status == .completed }
             }
         }.count
@@ -400,7 +400,7 @@ struct SystemView: View {
                     .foregroundStyle(beyond ? QuestLight.cyan : ink)
                     .shadow(color: beyond ? QuestLight.blue : .clear, radius: 6)
                 if !handCheck {
-                    QuestCheckbox(checked: quest.status == .completed)
+                    QuestCheckbox(checked: shownDone(quest), failed: quest.id == DailyCalories.questId && quest.status == .failed)
                         .frame(width: 16, height: 17)
                 }
             }
@@ -433,7 +433,13 @@ struct SystemView: View {
     }
 
     /// Screen Time is yellow from the 8 h 20 m cap through the grace, and red once it fails.
+    /// Done on screen. The Calories row shows a check while it is under the limit, before the day ends.
+    private func shownDone(_ quest: Quest) -> Bool {
+        quest.status == .completed || (quest.id == DailyCalories.questId && quest.status == .pending)
+    }
+
     private func screenTimeInk(_ quest: Quest) -> Color? {
+        if quest.id == DailyCalories.questId { return quest.status == .failed ? QuestLight.penalty : nil }
         guard quest.id == ScreenTime.questId else { return nil }
         if quest.status == .failed { return QuestLight.penalty }
         return store.snapshot.screenTimeToday.atCap ? QuestLight.caution : nil
@@ -707,6 +713,8 @@ private struct HiddenQuestReveal: View {
 
 struct QuestCheckbox: View {
     let checked: Bool
+    /// A red X: the Calories row over its limit.
+    var failed = false
     var body: some View {
         ZStack {
             // The tiny break in the upper-right corner echoes the projected reference UI.
@@ -722,6 +730,11 @@ struct QuestCheckbox: View {
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(Color(red: 0.22, green: 1, blue: 0.75))
                     .shadow(color: .cyan, radius: 4)
+            } else if failed {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(QuestLight.penalty)
+                    .shadow(color: QuestLight.penalty, radius: 4)
             }
         }
         .accessibilityHidden(true)

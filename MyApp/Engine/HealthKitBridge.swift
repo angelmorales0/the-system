@@ -87,7 +87,16 @@ final class HealthKitStore {
         let predicate = HKQuery.predicateForSamples(withStart: interval.start, end: interval.end, options: .strictStartDate)
         guard let workouts = await workoutEvents(predicate: predicate) else { return HealthDaySummary(access: .unreadable, workouts: []) }
         let steps = await stepTotal(start: interval.start, end: interval.end)
-        return HealthDaySummary(access: .requested, workouts: workouts, steps: steps)
+        let calories = await caloriesEaten(start: interval.start, end: interval.end)
+        return HealthDaySummary(access: .requested, workouts: workouts, steps: steps, calories: calories)
+    }
+
+    /// The day's calories eaten, MacroFactor's samples first (so a second food app does not count twice).
+    /// 0 when nothing is logged, nil when the read failed.
+    private func caloriesEaten(start: Date, end: Date) async -> Double? {
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
+        guard let sums = await dailySums(.dietaryEnergyConsumed, unit: .kilocalorie(), predicate: predicate, zone: QuestDay.timeZone, preferMacroFactor: true) else { return nil }
+        return sums.values.reduce(0, +)
     }
 
     /// The steps between `start` and `end`, as the Health app totals them: Health merges the iPhone and the Watch,

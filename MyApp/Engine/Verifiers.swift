@@ -82,6 +82,9 @@ enum VerifierRegistry {
             return HealthKitWorkoutVerifier()
         case .healthkitSteps:
             return StepsVerifier()
+        case .healthkitCalories:
+            // The row moves in `applyCalories`, from every Health read: a check under the limit, a fail over it.
+            return IncompleteVerifier(method: method, reason: "Calories update from MacroFactor through Apple Health.")
         case .homeBy:
             return IncompleteVerifier(method: method, reason: "Home by updates from your phone's location. It completes when the phone is home at its time.")
         case .screenTimeLimit:

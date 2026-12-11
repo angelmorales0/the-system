@@ -51,6 +51,8 @@ enum VerificationMethod: String, Codable, CaseIterable, Equatable {
     case healthkitWorkout = "healthkit_workout"
     /// The day's step count from Apple Health (see `DailySteps`).
     case healthkitSteps = "healthkit_steps"
+    /// The day's calories from Apple Health, as MacroFactor logged them (see `DailyCalories`). The app moves this row.
+    case healthkitCalories = "healthkit_calories"
     case screenTimeLimit = "screen_time_limit"
     case manualConfirm = "manual_confirm"
     case timerSession = "timer_session"
@@ -142,6 +144,9 @@ struct QuestProgress: Codable, Equatable {
     var bracketLabel: String {
         if unit == "steps" {
             return "[\(Self.grouped(current))/\(Self.grouped(target))]"
+        }
+        if unit == "kcal" {
+            return "[\(Self.grouped(current))/\(Self.grouped(target)) kcal]"
         }
         let currentText = Self.figure(current)
         let targetText = Self.figure(target)

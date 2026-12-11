@@ -55,6 +55,8 @@ struct HealthDaySummary: Equatable {
     var workouts: [WorkoutEvent]
     /// The quest day's step count, as the Health app totals it. Nil when it was not read.
     var steps: Double? = nil
+    /// The quest day's calories eaten, from Apple Health (MacroFactor first). 0 when nothing is logged, nil when not read.
+    var calories: Double? = nil
 
     static let unavailable = HealthDaySummary(access: .unavailable, workouts: [])
 }

@@ -88,6 +88,7 @@ struct GameSnapshot: Codable, Equatable {
         // The ending day's quests drop their items before its rows are replaced.
         grantHolidayRecovery(previousKey: bundle.dayKey, key: key)
         settleScreenTime()
+        settleCalories()
         settleHomeBy()
         recordQuestDay()
         keepEndedDay()
@@ -344,6 +345,7 @@ struct GameSnapshot: Codable, Equatable {
         // "No gym today" can go on before the day's data is read. With the data, a real 10 km run on the day's
         // run goes to the added 10K, as it does at the switch.
         giveRealRunToAddedRow(integrations: integrations)
+        applyCalories(integrations.health)
         for quest in bundle.quests where quest.status != .completed && !skipping.contains(quest.verification.method)
             && DistanceRule.minimumMeters(quest) == nil {
             let context = verificationContext(for: quest, now: now, timerElapsed: nil, userConfirmed: false, integrations: integrations)
@@ -862,7 +864,7 @@ struct GameSnapshot: Codable, Equatable {
             day.headerLine = Self.restDayHeader
             day.narrative = ""
         }
-        let screen = HomeBy.ensure(in: DailyContract.ensure(in: DailySteps.ensure(in: ScreenTime.ensure(in: day, now: now), now: now), now: now), homeSet: habits.homeSet, minutes: habits.homeByMinutes(on: day.dayKey), now: now)
+        let screen = HomeBy.ensure(in: DailyContract.ensure(in: DailyCalories.ensure(in: DailySteps.ensure(in: ScreenTime.ensure(in: day, now: now), now: now), now: now), now: now), homeSet: habits.homeSet, minutes: habits.homeByMinutes(on: day.dayKey), now: now)
         let stretch = StretchSplit.today(history: questHistory, dayKey: day.dayKey)
         return PenaltyQuests.ensure(
             in: measured(restDay ? screen : DailyStretch.ensure(in: screen, now: now, day: stretch)),
