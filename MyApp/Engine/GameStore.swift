@@ -480,7 +480,7 @@ final class GameStore: ObservableObject {
         if let optional { edit.optional = optional }
         // An edit back to the split's own values is no edit.
         if let base = GymSplit.rotation(with: next.custom).first(where: { $0.id == id })?.exercises
-            .first(where: { GymSplit.editKey(day: id, exercise: $0.exercise) == key }) {
+            .first(where: { GymSplit.editKey(day: id, exercise: $0.shownName) == key }) {
             if edit.sets == base.sets { edit.sets = nil }
             if edit.optional == base.optional { edit.optional = nil }
         }

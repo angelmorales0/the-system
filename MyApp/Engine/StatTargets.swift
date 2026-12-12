@@ -292,7 +292,7 @@ struct StatTargets: Codable, Equatable {
         let refusals: [(CustomStrengthGoal, String)] = [
             (CustomStrengthGoal(exercise: "Bench Press", kind: .weightReps, targetLb: 315, targetReps: 1, day: "deadlift"), "a built-in target"),
             (CustomStrengthGoal(exercise: "hip thrust", kind: .reps, targetReps: 20, day: "squat"), "a second hip thrust"),
-            (CustomStrengthGoal(exercise: "Ring Dip", kind: .reps, targetReps: 20, day: "press"), "a goal on full Press Day"),
+            // No split day starts full: GymSplit's check fills Lower Day with goals and then refuses one more.
             (CustomStrengthGoal(exercise: "Hip Thrust (Barbell)", kind: .weightReps, targetLb: 225, targetReps: 5, day: "squat"), "a name with equipment"),
             (CustomStrengthGoal(exercise: "Couch Stretch", kind: .hold, targetSeconds: 60, day: "squat"), "a stretch"),
             (CustomStrengthGoal(exercise: "Sled Push", kind: .weightReps, targetLb: 0, targetReps: 5, day: "squat"), "no weight"),

@@ -171,15 +171,17 @@ enum HevyRoutine {
             let count = setCount(quest)
             let plannedKg = params["minWeightKg"]?.doubleValue.flatMap { $0 > 0 ? $0 : nil }
             let light = quest.id.hasSuffix("_light")
-            let own = split?.exercises.first { StrengthLevel.normalizedName($0.exercise) == name && ($0.role == .light) == light }
+            let equipment = params["equipment"]?.stringValue
+            let own = split?.exercises.first { StrengthLevel.normalizedName($0.exercise) == name && ($0.role == .light) == light && $0.equipment == equipment }
             let load: Load = plannedKg != nil || own?.note?.hasPrefix("Weighted") == true ? .weighted
                 : (own?.note == GymSplit.pullUpVolume || own?.note == GymSplit.pullUpMax ? .bodyweight : .any)
             let low = range?.low ?? params["minReps"]?.doubleValue.map { Int($0) }
-            let fixed = params["templateId"]?.stringValue
+            // A row that asks for one equipment takes only that Hevy exercise, never another equipment's log.
+            let fixed = params["templateId"]?.stringValue ?? equipment.flatMap { templates[GymSplit.rowKey(exercise: name, equipment: $0)] }
             let log = logged(name: name, templateId: fixed, load: load, low: low, high: range?.high ?? low,
                              plannedKg: plannedKg, newestFirst: newestFirst)
             let found = fixed != nil ? log : kept(log, name)
-            let templateId = params["templateId"]?.stringValue ?? found?.templateId ?? templates[name]
+            let templateId = fixed ?? (equipment != nil ? nil : found?.templateId ?? templates[name])
             var set = SetPlan()
             if let total = params["minDurationSec"]?.doubleValue {
                 set.seconds = max(1, Int((total / Double(count)).rounded()))
@@ -189,7 +191,7 @@ enum HevyRoutine {
                 // The log's answer when there is a log: it holds the plan's weight, or none for a band-assisted exercise.
                 set.weightKg = found != nil ? found?.weightKg : plannedKg
             }
-            exercises.append(ExercisePlan(name: shown, templateId: templateId, sets: Array(repeating: fitted(set, to: templateId.flatMap { types[$0] }), count: count),
+            exercises.append(ExercisePlan(name: equipment.map { "\(shown) (\($0))" } ?? shown, templateId: templateId, sets: Array(repeating: fitted(set, to: templateId.flatMap { types[$0] }), count: count),
                                           note: [quest.title, own?.note].compactMap { $0 }.joined(separator: ". "), restSeconds: liftRestSeconds))
         }
         if let stretchRow = bundle.quests.first(where: { $0.id == DailyStretch.questId }), let day = StretchSplit.day(of: stretchRow) {
@@ -323,6 +325,11 @@ enum HevyRoutine {
                 if order < ranks[name] ?? Int.max {
                     ids[name] = id
                     ranks[name] = order
+                }
+                // A row that asks for one equipment ("Lateral Raise (Cable)") finds it by its full name.
+                if let equipment = HevySetsVerifier.equipment(title) {
+                    let full = GymSplit.rowKey(exercise: title, equipment: equipment)
+                    if ids[full] == nil { ids[full] = id }
                 }
                 if let type = item["type"]?.stringValue { types[id] = type }
             }
@@ -474,11 +481,21 @@ enum HevyRoutine {
         }
         // Bench Day's pull-ups are bodyweight volume: not the weighted log, and not the band-assisted one or its 30 kg of help.
         let pullPlan = plan.exercises.first { $0.name == pull.verification.params["exercise"]?.stringValue }
-        if pullPlan?.templateId != "PULLUP" || pullPlan?.sets.count != GymSplit.maxPullUpSets || pullPlan?.sets.first?.weightKg != nil {
-            errors.append("Bench Day's Pull Up should be the bodyweight exercise with 4 sets and no weight, got \(String(describing: pullPlan))")
+        if pullPlan?.templateId != "PULLUP" || pullPlan?.sets.count != GymSplit.bench.exercises.first(where: { $0.target == "Pull-ups" })?.sets
+            || pullPlan?.sets.first?.weightKg != nil {
+            errors.append("Bench Day's Pull Up should be the bodyweight exercise with the split's sets and no weight, got \(String(describing: pullPlan))")
         }
         if plan.exercises.first(where: { StrengthLevel.normalizedName($0.name) == "lateral raise" })?.templateId != "LATERAL" {
             errors.append("an exercise with no log should take its Hevy exercise from Hevy's list")
+        }
+        // Bench Day's cable lateral raise is Hevy's "Lateral Raise (Cable)", by its full name. The dumbbell row keeps its own,
+        // even after a cable log. With no cable exercise in Hevy's list, the cable row is not sent.
+        let cableLog = [logged("Lateral Raise (Cable)", "CABLELAT", kg: 5, reps: 12, daysAgo: 1)]
+        let cablePlan = Self.plan(for: day.bundle, history: cableLog, templates: ["lateral raise": "LATERAL", "lateral raise (cable)": "CABLELAT"], ranks: ["lateral raise": 0])
+        let raiseIds = cablePlan?.exercises.filter { StrengthLevel.normalizedName($0.name) == "lateral raise" }.map { "\($0.name)=\($0.templateId ?? "-")" }
+        if raiseIds != ["Lateral Raise=LATERAL", "Lateral Raise (Cable)=CABLELAT"]
+            || plan.exercises.first(where: { $0.name == "Lateral Raise (Cable)" })?.templateId != nil {
+            errors.append("the cable row should take Hevy's cable exercise and the dumbbell row its own, got \(String(describing: raiseIds))")
         }
         if plan.unknown.isEmpty || plan.known.count + plan.unknown.count != plan.exercises.count {
             errors.append("exercises Hevy does not know should be named, not sent")
@@ -591,8 +608,9 @@ enum HevyRoutine {
             errors.append("a row with no sets should take them from its title, and never from its minutes")
         }
         // The routine changes when the day changes, and only then.
+        // Only an exercise that Hevy knows goes in the body, so the change is on one with a template.
         var other = plan
-        other.exercises[0].sets.removeLast()
+        if let known = other.exercises.firstIndex(where: { $0.templateId != nil }) { other.exercises[known].sets.removeLast() }
         var rowsChanged = day.bundle
         rowsChanged.headerLine = "Squat Day"
         if signature(plan) != signature(plan) || signature(plan) == signature(other) || rowsKey(day.bundle) != rowsKey(day.bundle) || rowsKey(day.bundle) == rowsKey(rowsChanged) {

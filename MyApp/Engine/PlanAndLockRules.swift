@@ -758,7 +758,7 @@ enum PlanAndLockRules {
             errors.append("a list should drop only the elements it cannot read")
         }
 
-        // The set limit: the split day's own sets (2, 3 for curls and lateral raises, 4 for pull-ups on Bench Day),
+        // The set limit: the split day's own sets (2 for each row of Bench Day),
         // also for a plan or a saved day that asks for more.
         var wide = GameSnapshot.fresh(catalog: catalog, now: morning)
         for index in wide.bundle.quests.indices where wide.bundle.quests[index].verification.method == .hevySets && wide.bundle.quests[index].id != DailyStretch.questId {
@@ -773,9 +773,9 @@ enum PlanAndLockRules {
             let limit = benchDay.flatMap { GymSplit.exercise(of: row, in: $0)?.sets } ?? GymSplit.maxSets(for: row.verification.params["exercise"]?.stringValue ?? "")
             return row.verification.params["sets"]?.doubleValue != Double(limit) || row.progress.target != Double(limit) || !row.title.contains("\(limit)×8")
         }
-        if capped.isEmpty || !wrong.isEmpty || capped.first(where: { $0.title.hasPrefix("Pull Up") })?.progress.target != 4
+        if capped.isEmpty || !wrong.isEmpty || capped.first(where: { $0.title.hasPrefix("Pull Up") })?.progress.target != 2
             || capped.first(where: { $0.title.hasPrefix("Bent Over Row") })?.progress.target != 2 || benchDay?.name != "Bench Day" {
-            errors.append("a day should hold the split's sets: 2 for the row, 4 for pull-ups, got \(wrong.map(\.title))")
+            errors.append("a day should hold the split's sets: 2 for the row and the pull-ups, got \(wrong.map(\.title))")
         }
         // The gym row adds up sets: a lift with 2 of 3 sets counts 2, a timed row counts its share, a done row all.
         var twoSets = lift("Bench Press", sets: 3)

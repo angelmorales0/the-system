@@ -298,7 +298,7 @@ struct GameSnapshot: Codable, Equatable {
             userConfirmed: userConfirmed,
             integrations: integrations,
             otherExercises: Set(bundle.quests.filter { $0.id != quest.id && $0.verification.method == .hevySets && $0.id != DailyStretch.questId }
-                .map { StrengthLevel.normalizedName($0.verification.params["exercise"]?.stringValue ?? $0.title) }),
+                .map { GymSplit.rowKey(of: $0) }),
             earlierExercises: Set(bundle.quests.prefix { $0.id != quest.id }.filter { $0.verification.method == .hevySets && $0.id != DailyStretch.questId }
                 .map { StrengthLevel.normalizedName($0.verification.params["exercise"]?.stringValue ?? $0.title) })
         )

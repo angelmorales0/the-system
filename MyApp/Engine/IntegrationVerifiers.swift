@@ -108,6 +108,10 @@ struct HevySetsVerifier: Verifier {
         let templateId = params["templateId"]?.stringValue
         // The same name rule as the STR level and the custom goals: "Hip-Thrust" and "Hip  Thrust" are "hip thrust".
         let exercise = StrengthLevel.normalizedName(params["exercise"]?.stringValue ?? quest.title)
+        // "Cable" on a "Lateral Raise" row: only "Lateral Raise (Cable)" counts. A row with no equipment leaves out
+        // the equipment that another row of today asks for, so the cable sets fill the cable row only.
+        let equipment = params["equipment"]?.stringValue?.lowercased()
+        let rowKey = GymSplit.rowKey(of: quest)
         // The reps of a row are a target, not a gate: a set that falls short of them is still a set that was done.
         // 4 reps on a row that asks for 6 count. A set with no rep does not.
         let minReps = 1.0
@@ -122,7 +126,9 @@ struct HevySetsVerifier: Verifier {
         for workout in reading.workouts {
             let matching = workout.exercises.filter { entry in
                 if let templateId { return entry.templateId == templateId }
-                return StrengthLevel.normalizedName(entry.title) == exercise
+                guard StrengthLevel.normalizedName(entry.title) == exercise else { return false }
+                if let equipment { return Self.equipment(entry.title) == equipment }
+                return !context.otherExercises.contains(Self.fullKey(entry.title))
             }
             // A gym without the bar or the rig: the stand-in counts for the quest. Its weight is a cable stack,
             // not comparable to a barbell or added weight, so only its reps are checked.
@@ -165,7 +171,7 @@ struct HevySetsVerifier: Verifier {
         }
         guard total > 0 else { return .unchanged }
 
-        let key = templateId ?? exercise
+        let key = templateId ?? rowKey
         let mode = minDuration != nil ? "time" : totalReps != nil ? "reps" : "sets"
         let evidence = Evidence.make(
             source: "hevy",
@@ -206,6 +212,17 @@ struct HevySetsVerifier: Verifier {
 
     static func isStandIn(_ name: String, for exercise: String) -> Bool {
         standIns.contains { $0.exercises.contains(exercise) && $0.names.contains { name.hasPrefix($0) } }
+    }
+
+    /// "Lateral Raise (Cable)" → "cable". Nil when the title has no brackets.
+    static func equipment(_ title: String) -> String? {
+        guard let open = title.lastIndex(of: "("), title.hasSuffix(")") else { return nil }
+        return title[title.index(after: open)..<title.index(before: title.endIndex)].trimmingCharacters(in: .whitespaces).lowercased()
+    }
+
+    /// "Lateral Raise (Cable)" → "lateral raise (cable)", the key of a split row that asks for that equipment.
+    static func fullKey(_ title: String) -> String {
+        GymSplit.rowKey(exercise: title, equipment: equipment(title))
     }
 
     /// "Bench Press (Barbell)" → "bench press". Hevy puts the equipment in brackets at the end.

@@ -84,7 +84,7 @@ struct SplitEditorSheet: View {
             ?? (exercise.minReps == exercise.maxReps ? "\(exercise.minReps)" : "\(exercise.minReps)-\(exercise.maxReps)")
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(exercise.exercise)
+                Text(exercise.shownName)
                     .foregroundStyle(exercise.optional ? QuestLight.ink.opacity(0.7) : QuestLight.ink)
                 Spacer()
                 Text("\(exercise.sets)×\(reps)")
@@ -106,7 +106,7 @@ struct SplitEditorSheet: View {
                     .tracking(1.5)
                     .foregroundStyle(SystemTheme.muted)
                 stepButton("minus", enabled: exercise.sets > range.lowerBound) {
-                    store.editSplit(day: day.id, exercise: exercise.exercise, sets: exercise.sets - 1)
+                    store.editSplit(day: day.id, exercise: exercise.shownName, sets: exercise.sets - 1)
                 }
                 Text("\(exercise.sets)")
                     .font(TacticalIntro.mono)
@@ -114,12 +114,12 @@ struct SplitEditorSheet: View {
                     .foregroundStyle(QuestLight.ink)
                     .frame(minWidth: 18)
                 stepButton("plus", enabled: exercise.sets < range.upperBound) {
-                    store.editSplit(day: day.id, exercise: exercise.exercise, sets: exercise.sets + 1)
+                    store.editSplit(day: day.id, exercise: exercise.shownName, sets: exercise.sets + 1)
                 }
                 Spacer(minLength: 8)
                 Toggle(isOn: Binding(
                     get: { exercise.optional },
-                    set: { store.editSplit(day: day.id, exercise: exercise.exercise, optional: $0) }
+                    set: { store.editSplit(day: day.id, exercise: exercise.shownName, optional: $0) }
                 )) {
                     Text("OPTIONAL")
                         .font(TacticalIntro.mono)
@@ -128,15 +128,15 @@ struct SplitEditorSheet: View {
                 }
                 .toggleStyle(QuestCheckToggleStyle())
                 .fixedSize()
-                .accessibilityLabel("\(exercise.exercise) optional")
+                .accessibilityLabel("\(exercise.shownName) optional")
             }
             .accessibilityElement(children: .contain)
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment where exercise.sets < range.upperBound:
-                    store.editSplit(day: day.id, exercise: exercise.exercise, sets: exercise.sets + 1)
+                    store.editSplit(day: day.id, exercise: exercise.shownName, sets: exercise.sets + 1)
                 case .decrement where exercise.sets > range.lowerBound:
-                    store.editSplit(day: day.id, exercise: exercise.exercise, sets: exercise.sets - 1)
+                    store.editSplit(day: day.id, exercise: exercise.shownName, sets: exercise.sets - 1)
                 default: break
                 }
             }
