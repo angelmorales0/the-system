@@ -72,6 +72,8 @@ struct ContentView: View {
             while scenePhase == .active, !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
                 store.readPhoneMinutes()
+                // WHOOP steps and the other services push nothing to the phone: read them again each minute.
+                store.refreshLiveData()
                 // Home by 9 pm is judged within a minute of 9:00 pm while the app is open.
                 store.checkHomeBy()
             }

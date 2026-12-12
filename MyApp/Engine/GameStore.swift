@@ -804,6 +804,13 @@ final class GameStore: ObservableObject {
         return ScreenOverlap.minutes(phoneTimes: PhoneScreenGroup.times(for: dayKey), macActive: active, dayStart: start)
     }
 
+    /// Reads every connected service again. The app calls it each minute while it is open, so WHOOP steps and the
+    /// other rows that no service pushes to the phone stay current. A read already running is not started twice.
+    func refreshLiveData(now: Date = .now) {
+        guard persistence == .standard else { return }
+        refreshIntegrations(now: now)
+    }
+
     private func refreshIntegrations(now: Date) {
         // A wake in the background (Apple Health) after midnight finds yesterday's day here. End it first: its quests must
         // not be checked against today's data, and its closed penalty flag must not lift the lock the monitor set at midnight.
