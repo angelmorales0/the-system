@@ -23,7 +23,8 @@ enum WhoopClient {
         }
         guard let (start, end) = OnDeviceTime.dayBounds(dayKey, zone: zone ?? QuestDay.timeZone) else { return base }
         async let recoveryPage = collection(token, "/v2/recovery", start, end)
-        async let cyclePage = collection(token, "/v2/cycle", start, end)
+        // A WHOOP cycle starts when sleep starts, so the cycle of the quest day often starts the evening before.
+        async let cyclePage = collection(token, "/v2/cycle", start.addingTimeInterval(-86_400), end)
         async let sleepPage = collection(token, "/v2/activity/sleep", start, end)
         async let workoutPage = collection(token, "/v2/activity/workout", start, end)
         let (recovery, cycle, sleep, workouts) = await (recoveryPage, cyclePage, sleepPage, workoutPage)
@@ -32,7 +33,9 @@ enum WhoopClient {
             base.reason = "TODO: WHOOP request failed."
             return base
         }
-        return reading(dayKey: dayKey, recovery: recovery, cycle: cycle, sleep: sleep, workouts: workouts)
+        var day = reading(dayKey: dayKey, recovery: recovery, cycle: cycle, sleep: sleep, workouts: workouts)
+        day.steps = cycleSteps(cycle, dayStart: start, dayEnd: end)
+        return day
     }
 
     /// Pure: the snapshot from the four collection replies.
@@ -104,6 +107,19 @@ enum WhoopClient {
         return score
     }
 
+    /// The `step_count` of the cycle that covers the most of the quest day. WHOOP counts steps per cycle (from one
+    /// sleep to the next), not from midnight to midnight. The cycle still open has no end and runs to the day's end.
+    /// Nil when no cycle covers the day or the cycle has no step count.
+    static func cycleSteps(_ payload: JSONValue?, dayStart: Date, dayEnd: Date) -> Double? {
+        let covered = (payload?["records"]?.arrayValue ?? []).compactMap { record -> (seconds: Double, record: JSONValue)? in
+            guard let start = record["start"]?.stringValue.flatMap(OnDeviceTime.parse) else { return nil }
+            let end = record["end"]?.stringValue.flatMap(OnDeviceTime.parse) ?? dayEnd
+            let seconds = min(end, dayEnd).timeIntervalSince(max(start, dayStart))
+            return seconds > 0 ? (seconds, record) : nil
+        }
+        return covered.max { $0.seconds < $1.seconds }?.record["step_count"]?.doubleValue
+    }
+
     static func firstRecord(_ payload: JSONValue?) -> JSONValue? {
         guard let first = payload?["records"]?.arrayValue?.first, first.objectValue != nil else { return nil }
         return first
@@ -151,6 +167,36 @@ enum WhoopClient {
         }
         if day.workouts.count != 1 || day.workouts.first?.sport != "running" || day.workouts.first.map({ OnDeviceTime.utcString($0.start) }) != "2026-10-22T14:00:00Z" {
             errors.append("a WHOOP workout should become a workout event without fractional seconds")
+        }
+        // Steps come from the cycle that covers most of the quest day: the open cycle that started the night before,
+        // not the short cycle that started late in the evening of the day before that, and not tonight's cycle.
+        guard let dayStart = OnDeviceTime.parse("2026-10-22T05:00:00Z"), let dayEnd = OnDeviceTime.parse("2026-10-23T05:00:00Z") else {
+            return errors + ["could not build the WHOOP step day"]
+        }
+        func cycleRecord(_ start: String, _ end: String?, _ steps: Double?) -> JSONValue {
+            var record: [String: JSONValue] = ["start": .string(start)]
+            if let end { record["end"] = .string(end) }
+            if let steps { record["step_count"] = .number(steps) }
+            return .object(record)
+        }
+        let open: JSONValue = .object(["records": .array([
+            cycleRecord("2026-10-22T04:30:00Z", nil, 14_120),
+            cycleRecord("2026-10-21T03:00:00Z", "2026-10-22T04:30:00Z", 9_000),
+        ])])
+        if cycleSteps(open, dayStart: dayStart, dayEnd: dayEnd) != 14_120 {
+            errors.append("the open WHOOP cycle should give the day's steps, got \(String(describing: cycleSteps(open, dayStart: dayStart, dayEnd: dayEnd)))")
+        }
+        let ended: JSONValue = .object(["records": .array([
+            cycleRecord("2026-10-23T04:40:00Z", nil, 300),
+            cycleRecord("2026-10-22T04:30:00Z", "2026-10-23T04:40:00Z", 20_400),
+            cycleRecord("2026-10-21T03:00:00Z", "2026-10-22T04:30:00Z", 9_000),
+        ])])
+        if cycleSteps(ended, dayStart: dayStart, dayEnd: dayEnd) != 20_400 {
+            errors.append("an ended day should take the cycle that covered most of it, not tonight's cycle")
+        }
+        if cycleSteps(.object(["records": .array([cycleRecord("2026-10-22T04:30:00Z", nil, nil)])]), dayStart: dayStart, dayEnd: dayEnd) != nil
+            || cycleSteps(nil, dayStart: dayStart, dayEnd: dayEnd) != nil {
+            errors.append("a cycle with no step count should give no steps")
         }
         let empty = reading(dayKey: "2026-10-22", recovery: .object(["records": .array([])]), cycle: nil, sleep: nil, workouts: nil)
         if empty.recoveryScore != nil || empty.scored || !empty.workouts.isEmpty {

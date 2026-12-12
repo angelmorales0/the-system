@@ -80,7 +80,7 @@ enum VerifierRegistry {
             return HevySetsVerifier()
         case .healthkitWorkout:
             return HealthKitWorkoutVerifier()
-        case .healthkitSteps:
+        case .whoopSteps:
             return StepsVerifier()
         case .healthkitCalories:
             // The row moves in `applyCalories`, from every Health read: a check under the limit, a fail over it.

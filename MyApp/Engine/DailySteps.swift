@@ -1,7 +1,7 @@
 import Foundation
 
-/// A daily quest: 20,000 steps in the quest day, read from Apple Health. The row shows `[8,234/20,000]` and
-/// completes when Health holds 20,000 steps for the day. There is no hand check.
+/// A daily quest: 20,000 steps in the quest day, read from WHOOP (the cycle that covers most of the day). The row shows `[8,234/20,000]` and
+/// completes when WHOOP counts 20,000 steps for the day. There is no hand check.
 enum DailySteps {
     static let questId = "daily_steps_15k"  // Kept: saved days use this id.
     static let target = 20_000
@@ -14,7 +14,7 @@ enum DailySteps {
             title: title,
             kind: .daily,
             stat: .END,
-            verification: VerificationSpec(method: .healthkitSteps, params: ["minSteps": .number(Double(target))]),
+            verification: VerificationSpec(method: .whoopSteps, params: ["minSteps": .number(Double(target))]),
             deadline: QuestDay.endOfDay(now),
             difficulty: .normal,
             mode: mode,
@@ -46,9 +46,13 @@ enum DailySteps {
         if day.finished(day.bundle, catalog: catalog, now: noon).quests.filter({ $0.id == questId }).count != 1 {
             errors.append("a rebuilt day should hold one steps row")
         }
-        func data(_ steps: Double?, access: HealthAccess = .requested) -> DayIntegrationSnapshot {
+        func data(_ steps: Double?, failed: Bool = false) -> DayIntegrationSnapshot {
             var integrations = DayIntegrationSnapshot.empty(dayKey: day.bundle.dayKey)
-            integrations.health = HealthDaySummary(access: access, workouts: [], steps: steps)
+            var whoop = WhoopDayReading.disconnected(dayKey: day.bundle.dayKey, reason: "")
+            whoop.configured = true
+            whoop.available = !failed
+            whoop.steps = steps
+            integrations.whoop = whoop
             return integrations
         }
         func steps(_ snapshot: GameSnapshot) -> Quest? { snapshot.bundle.quests.first { $0.id == questId } }
@@ -57,8 +61,8 @@ enum DailySteps {
         if steps(day)?.progress.bracketLabel != "[8,234/20,000]" || steps(day)?.status != .pending {
             errors.append("8,234 steps should read [8,234/20,000] and stay open, got \(String(describing: steps(day)?.progress.bracketLabel))")
         }
-        // A failed read (a locked phone) and a lower count never take steps away.
-        day.checkOpenRows(integrations: data(nil, access: .unreadable), now: noon, skipping: [.manualConfirm, .timerSession])
+        // A failed WHOOP read and a lower count never take steps away.
+        day.checkOpenRows(integrations: data(8_000, failed: true), now: noon, skipping: [.manualConfirm, .timerSession])
         day.checkOpenRows(integrations: data(100), now: noon, skipping: [.manualConfirm, .timerSession])
         if steps(day)?.progress.current != 8_234 { errors.append("a failed or lower read should keep 8,234 steps") }
         // 15,000 steps (the old goal) do not complete the row.
@@ -70,28 +74,29 @@ enum DailySteps {
         day.checkOpenRows(integrations: data(20_020), now: noon.addingTimeInterval(3600), skipping: [.manualConfirm, .timerSession])
         if steps(day)?.status != .completed { errors.append("20,020 steps should complete the row") }
         if steps(day)?.allowsCheckOff == true { errors.append("the steps row should take no hand check") }
+        // A WHOOP reading of another day never moves the row.
+        var other = GameSnapshot.fresh(catalog: catalog, now: noon)
+        var yesterday = data(25_000)
+        yesterday.whoop.dayKey = "2026-11-23"
+        other.checkOpenRows(integrations: yesterday, now: noon, skipping: [.manualConfirm, .timerSession])
+        if steps(other)?.status != .pending || steps(other)?.progress.current != 0 { errors.append("a WHOOP reading of another day should not move the steps row") }
+        // A row saved while steps came from Apple Health reads WHOOP now.
+        let old = try? JSONDecoder().decode(VerificationMethod.self, from: Data(#""healthkit_steps""#.utf8))
+        if old != .whoopSteps { errors.append("an old healthkit_steps row should read WHOOP, got \(String(describing: old))") }
         return errors
     }
 }
 
-/// Moves the 20K Steps row from the day's Apple Health step count.
+/// Moves the 20K Steps row from WHOOP's step count for the quest day.
 struct StepsVerifier: Verifier {
-    var method: VerificationMethod { .healthkitSteps }
+    var method: VerificationMethod { .whoopSteps }
 
     func evaluate(quest: Quest, context: VerificationContext) -> VerificationResult {
         guard quest.verification.method == method else { return .unchanged }
-        let health = context.integrations.health
-        switch health.access {
-        case .unavailable:
-            return .incomplete(reason: "Apple Health is not available on this device.")
-        case .notRequested:
-            return .incomplete(reason: "Allow Apple Health access for steps.")
-        case .unreadable:
-            return .unchanged
-        case .requested:
-            break
-        }
-        guard let steps = health.steps, steps > 0 else { return .unchanged }
+        let whoop = context.integrations.whoop
+        guard whoop.configured else { return .incomplete(reason: "Sign in to WHOOP in Status → Connections for steps.") }
+        // A failed read, or a reading of another day, never moves the row.
+        guard whoop.available, whoop.dayKey == context.dayKey, let steps = whoop.steps, steps > 0 else { return .unchanged }
         let target = quest.verification.params["minSteps"]?.doubleValue ?? quest.progress.target
         guard steps + 0.001 >= target else {
             return .progress(current: min(steps.rounded(.down), quest.progress.target), evidence: evidence(steps, context: context))
@@ -101,9 +106,9 @@ struct StepsVerifier: Verifier {
 
     private func evidence(_ steps: Double, context: VerificationContext) -> Evidence {
         Evidence.make(
-            source: "healthkit_steps",
-            externalId: "healthkit:steps:\(context.dayKey)",
-            payload: "healthkit|steps|\(context.dayKey)|\(Int(steps))",
+            source: "whoop_steps",
+            externalId: "whoop:steps:\(context.dayKey)",
+            payload: "whoop|steps|\(context.dayKey)|\(Int(steps))",
             timestamp: context.now
         )
     }

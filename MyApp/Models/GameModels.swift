@@ -49,8 +49,8 @@ enum VerificationMethod: String, Codable, CaseIterable, Equatable {
     case stravaActivity = "strava_activity"
     case hevySets = "hevy_sets"
     case healthkitWorkout = "healthkit_workout"
-    /// The day's step count from Apple Health (see `DailySteps`).
-    case healthkitSteps = "healthkit_steps"
+    /// The day's step count from WHOOP (see `DailySteps`).
+    case whoopSteps = "whoop_steps"
     /// The day's calories from Apple Health, as MacroFactor logged them (see `DailyCalories`). The app moves this row.
     case healthkitCalories = "healthkit_calories"
     case screenTimeLimit = "screen_time_limit"
@@ -63,6 +63,8 @@ enum VerificationMethod: String, Codable, CaseIterable, Equatable {
     /// `mercury_spend_under`). Read those as a manual confirm, so the save still loads.
     init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
+        // The steps row read Apple Health until 2026-12-12. Its old rows now read WHOOP.
+        if raw == "healthkit_steps" { self = .whoopSteps; return }
         self = VerificationMethod(rawValue: raw) ?? .manualConfirm
     }
 }

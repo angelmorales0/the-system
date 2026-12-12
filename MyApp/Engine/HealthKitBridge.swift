@@ -16,7 +16,7 @@ struct HealthStatInputs: Codable, Equatable {
     var maxHeartRate: Double?
 }
 
-/// Reads workouts, weight, steps, nutrition, VO₂ max, and heart rate. For weight and nutrition, MacroFactor is
+/// Reads workouts, weight, nutrition, VO₂ max, and heart rate. For weight and nutrition, MacroFactor is
 /// preferred when its samples are present. There is no MacroFactor API. The app only sees what it wrote into Apple Health.
 enum HealthKitBridge {
     /// The stat histories. Empty when Health is unavailable.
@@ -86,9 +86,8 @@ final class HealthKitStore {
         let interval = QuestDay.interval(for: day)
         let predicate = HKQuery.predicateForSamples(withStart: interval.start, end: interval.end, options: .strictStartDate)
         guard let workouts = await workoutEvents(predicate: predicate) else { return HealthDaySummary(access: .unreadable, workouts: []) }
-        let steps = await stepTotal(start: interval.start, end: interval.end)
         let calories = await caloriesEaten(start: interval.start, end: interval.end)
-        return HealthDaySummary(access: .requested, workouts: workouts, steps: steps, calories: calories)
+        return HealthDaySummary(access: .requested, workouts: workouts, calories: calories)
     }
 
     /// The day's calories eaten, MacroFactor's samples first (so a second food app does not count twice).
@@ -97,21 +96,6 @@ final class HealthKitStore {
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
         guard let sums = await dailySums(.dietaryEnergyConsumed, unit: .kilocalorie(), predicate: predicate, zone: QuestDay.timeZone, preferMacroFactor: true) else { return nil }
         return sums.values.reduce(0, +)
-    }
-
-    /// The steps between `start` and `end`, as the Health app totals them: Health merges the iPhone and the Watch,
-    /// so steps that both counted count once. 0 when Health holds no steps, nil when the read failed.
-    private func stepTotal(start: Date, end: Date) async -> Double? {
-        guard let type = HKQuantityType.quantityType(forIdentifier: .stepCount) else { return nil }
-        let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
-        return await withCheckedContinuation { continuation in
-            let query = HKStatisticsQuery(quantityType: type, quantitySamplePredicate: predicate, options: .cumulativeSum) { _, statistics, error in
-                if let error = error as? HKError, error.code == .errorNoData { return continuation.resume(returning: 0) }
-                guard error == nil else { return continuation.resume(returning: nil) }
-                continuation.resume(returning: statistics?.sumQuantity()?.doubleValue(for: .count()) ?? 0)
-            }
-            store.execute(query)
-        }
     }
 
     func startObservers() {
@@ -287,7 +271,7 @@ final class HealthKitStore {
     /// Everything the app asks to read.
     private static var readTypes: [HKObjectType] {
         var types: [HKObjectType] = sampleTypes
-        let quantities: [HKQuantityTypeIdentifier] = dietaryTypes.map(\.0) + [.activeEnergyBurned, .basalEnergyBurned, .vo2Max, .heartRate, .stepCount]
+        let quantities: [HKQuantityTypeIdentifier] = dietaryTypes.map(\.0) + [.activeEnergyBurned, .basalEnergyBurned, .vo2Max, .heartRate]
         types += quantities.compactMap { HKQuantityType.quantityType(forIdentifier: $0) }
         if let birth = HKObjectType.characteristicType(forIdentifier: .dateOfBirth) {
             types.append(birth)

@@ -118,7 +118,7 @@ WARNING: Failure to complete…
 | Lift / strength | WHOOP strength sports **or** HK strength workouts | WHOOP workout / HealthKit | STR quests |
 | Body mass | HealthKit via MacroFactor write | HealthKit `bodyMass` | Goals (145 lb); weight trend |
 | Nutrition (kcal, P/C/F) | HealthKit via MacroFactor | HealthKit dietary types — **no MacroFactor public API** | Protein / nutrition quests |
-| Steps / Watch workouts | HealthKit (+ WHOOP step_count) | HealthKit background delivery | Fallback END/STR |
+| Steps / Watch workouts | WHOOP cycle step_count (steps); HealthKit (workouts) | HealthKit background delivery | Fallback END/STR |
 | FIN balances / spend / income | Mercury accounts + txns | Mercury REST Read Only token + webhooks | FIN stat; spend-under quests; $500K YTD; overspend alerts |
 | Non-Mercury banks (later) | Plaid / MX | Plaid Link later | Same FIN ledger schema |
 | FOC / distractor adherence | DeviceActivity thresholds + report UI | FamilyControls / DeviceActivity / ManagedSettings | FOC score inference; penalty shields |

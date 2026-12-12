@@ -53,8 +53,6 @@ enum HealthAccess: String, Codable, Equatable {
 struct HealthDaySummary: Equatable {
     var access: HealthAccess
     var workouts: [WorkoutEvent]
-    /// The quest day's step count, as the Health app totals it. Nil when it was not read.
-    var steps: Double? = nil
     /// The quest day's calories eaten, from Apple Health (MacroFactor first). 0 when nothing is logged, nil when not read.
     var calories: Double? = nil
 
@@ -75,6 +73,9 @@ nonisolated struct WhoopDayReading: Codable, Equatable {
     var workouts: [WorkoutEvent]
     /// The end of the newest night sleep (not a nap): the wake time. Nil without one, or on an old save.
     var wokeAt: Date? = nil
+    /// The steps of the WHOOP cycle that covers most of the quest day (see `WhoopClient.cycleSteps`).
+    /// Nil when WHOOP has no step count, or on an old save.
+    var steps: Double? = nil
 
     static func disconnected(dayKey: String, reason: String) -> WhoopDayReading {
         WhoopDayReading(
