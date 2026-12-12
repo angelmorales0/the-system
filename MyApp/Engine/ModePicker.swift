@@ -152,7 +152,7 @@ enum RestRules {
         }
 
         // Monday to Friday train. Saturday and Sunday rest by themselves: Full Recovery, "Rest Day", no token spent,
-        // and only Screen Time, 15K Steps, and Nutrition.
+        // and only Screen Time, 20K Steps, and Nutrition.
         var week = GameSnapshot.fresh(catalog: catalog, now: dayOne)
         let bank = week.player.fullRecoveryBank
         for offset in 0..<7 {
@@ -162,7 +162,7 @@ enum RestRules {
                     errors.append("day \(offset + 1) should be a free Rest Day, got \(week.bundle.mode) \(week.bundle.headerLine)")
                 }
                 if week.bundle.quests.map(\.id) != [ScreenTime.questId, DailySteps.questId, DailyCalories.questId] {
-                    errors.append("a Rest Day should hold only Screen Time, 15K Steps, and Nutrition, got \(week.bundle.quests.map(\.title))")
+                    errors.append("a Rest Day should hold only Screen Time, 20K Steps, and Nutrition, got \(week.bundle.quests.map(\.title))")
                 }
                 if !week.missesRequiredSet { errors.append("open steps on a Rest Day should still count as missed") }
             } else if week.bundle.mode != .performanceTraining || week.isRestDay {

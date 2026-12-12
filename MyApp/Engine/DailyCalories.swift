@@ -29,7 +29,7 @@ enum DailyCalories {
         )
     }
 
-    /// Adds the row once, right after the 15K Steps row.
+    /// Adds the row once, right after the 20K Steps row.
     static func ensure(in bundle: QuestBundle, now: Date) -> QuestBundle {
         var copy = bundle
         // A row saved as "Calories" takes the new name.

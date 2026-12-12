@@ -211,7 +211,7 @@ struct GameSnapshot: Codable, Equatable {
     /// True when ending the day now would open a penalty.
     var missesRequiredSet: Bool {
         let missed = !bundle.openRequired.isEmpty
-        // A token day forgives every row. A weekend rest day still counts its Screen Time, 15K Steps, and Nutrition.
+        // A token day forgives every row. A weekend rest day still counts its Screen Time, 20K Steps, and Nutrition.
         let waived = (bundle.mode == .fullRecovery && !isRestDay) || signals.spendingFullRecovery || fullRecoveryDayKey == bundle.dayKey
         // Home by is a Systems row, not a quest: it opens no penalty.
         return missed && !waived
@@ -849,7 +849,7 @@ struct GameSnapshot: Codable, Equatable {
         }
         let screen = HomeBy.ensure(in: DailyContract.ensure(in: DailyCalories.ensure(in: DailySteps.ensure(in: ScreenTime.ensure(in: day, now: now), now: now), now: now), now: now), homeSet: habits.homeSet, minutes: habits.homeByMinutes(on: day.dayKey), now: now)
         let stretch = StretchSplit.today(history: questHistory, dayKey: day.dayKey)
-        // A rest day (Saturday and Sunday) holds only Screen Time, 15K Steps, and Nutrition, plus the Home by row of the
+        // A rest day (Saturday and Sunday) holds only Screen Time, 20K Steps, and Nutrition, plus the Home by row of the
         // Systems page and any row already done. Training days add the earned 5K and Stretching.
         let fixed = restDay
             ? QuestBundle.restDayRows(screen)
@@ -1096,7 +1096,7 @@ enum PenaltyHold {
 }
 
 extension QuestBundle {
-    /// The rows a rest day keeps: Screen Time, 15K Steps, Nutrition, the Home by row (on the Systems page), and any
+    /// The rows a rest day keeps: Screen Time, 20K Steps, Nutrition, the Home by row (on the Systems page), and any
     /// row already done.
     static let restDayIds: Set<String> = [ScreenTime.questId, DailySteps.questId, DailyCalories.questId, HomeBy.questId]
 
