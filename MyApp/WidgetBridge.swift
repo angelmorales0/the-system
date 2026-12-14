@@ -22,7 +22,6 @@ extension WidgetData {
         }
         let today = game.bundle.dayKey
         let systems = SystemsView.tracks(game).map { track -> System in
-            let limit = track.handHabit?.weeklyLimit != nil
             func mapped(_ mark: SystemsView.Mark) -> State? {
                 switch mark {
                 case .done: .done
@@ -33,8 +32,7 @@ extension WidgetData {
             // Today's place: the last day, or today's day in a 7-day week.
             let index = track.dayKeys.firstIndex(of: today) ?? (track.marks.count - 1)
             let todayMark = track.marks.indices.contains(index) ? track.marks[index] : .none
-            // A limit habit (Traveling) passes with no mark; every other row is open until it is done.
-            let todayState = mapped(todayMark) ?? (limit ? .done : .open)
+            let todayState = mapped(todayMark) ?? .open
             var week = Array(track.marks.prefix(index + 1).suffix(7)).map(mapped)
             while week.count < 7 { week.insert(nil, at: 0) }
             return System(name: track.name, today: todayState, week: week, streak: track.streak)

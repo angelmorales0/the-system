@@ -5,7 +5,9 @@ import UserNotifications
 #endif
 
 /// The always-on habit rules and their records, saved with the game (see docs/HABITS_PLAN.md).
-/// Each field loads empty from a save made before it existed.
+/// Each field loads empty from a save made before it existed. The hand-marked habits (No eating out, No caffeine,
+/// Only whole foods, Study, and the player's own rows) were removed with the Habits page on 2026-12-14: an old save's
+/// marks for them are ignored when it loads.
 struct HabitState: Codable, Equatable {
     /// The player's beliefs: who they decide to be. The quest screen shows one each day.
     var beliefs: [String] = Beliefs.defaults
@@ -29,23 +31,6 @@ struct HabitState: Codable, Equatable {
     var morningDoneDays: [String] = []
     /// The behavior log: one note a quest day, "what I did that could be better". Kept 365 days.
     var log: [String: String] = [:]
-    /// No eating out, by quest day: true passed, false failed. A past day without a mark fails.
-    var eatOutMarks: [String: Bool] = [:]
-    /// No caffeine, by quest day, the same way.
-    var caffeineMarks: [String: Bool] = [:]
-    /// Only whole foods, by quest day, the same way.
-    var wholeFoodsMarks: [String: Bool] = [:]
-    /// Marks of the removed Traveling habit. Kept so older saves still load; nothing reads them.
-    var travelMarks: [String: Bool] = [:]
-    /// Two 1-hour study blocks, by quest day: true passed, false failed. A past day without a mark fails.
-    var studyMarks: [String: Bool] = [:]
-    /// Habits the player typed in for a contract. Each one is a Systems row, marked by hand like the others.
-    var customHabits: [CustomHabit] = []
-    /// The hand-marked Systems rows in their order, as the player edited them. Nil until the first edit:
-    /// the built-in rows then show, followed by the contract habits.
-    var habitRows: [HandHabit]? = nil
-    /// Marks of the rows the player added in the habit editor, by row id, then by quest day.
-    var rowMarks: [String: [String: Bool]] = [:]
     /// Home by: the time (minutes after midnight) from each quest day the player changed it. Empty: 9:00 pm.
     var homeByTimes: [String: Int] = [:]
     /// Screen Time: the total limit in minutes from each quest day the player changed it. Empty: 8 h 20 m.
@@ -55,8 +40,7 @@ struct HabitState: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case beliefs, morningUnlockedDayKey, wokeAt, contracts, weights, tokenDebt, restDaysForfeited, homeSet, homeEvents
-        case morningDoneDays, log, eatOutMarks, caffeineMarks, wholeFoodsMarks, travelMarks, studyMarks, customHabits
-        case habitRows, rowMarks, homeByTimes, screenTimeCaps
+        case morningDoneDays, log, homeByTimes, screenTimeCaps
     }
 
     init(from decoder: Decoder) throws {
@@ -72,14 +56,6 @@ struct HabitState: Codable, Equatable {
         homeEvents = try container.decodeIfPresent([HomeEvent].self, forKey: .homeEvents) ?? []
         morningDoneDays = try container.decodeIfPresent([String].self, forKey: .morningDoneDays) ?? []
         log = try container.decodeIfPresent([String: String].self, forKey: .log) ?? [:]
-        eatOutMarks = try container.decodeIfPresent([String: Bool].self, forKey: .eatOutMarks) ?? [:]
-        caffeineMarks = try container.decodeIfPresent([String: Bool].self, forKey: .caffeineMarks) ?? [:]
-        wholeFoodsMarks = try container.decodeIfPresent([String: Bool].self, forKey: .wholeFoodsMarks) ?? [:]
-        travelMarks = try container.decodeIfPresent([String: Bool].self, forKey: .travelMarks) ?? [:]
-        studyMarks = try container.decodeIfPresent([String: Bool].self, forKey: .studyMarks) ?? [:]
-        customHabits = try container.decodeIfPresent([CustomHabit].self, forKey: .customHabits) ?? []
-        habitRows = try? container.decodeIfPresent([HandHabit].self, forKey: .habitRows)
-        rowMarks = (try? container.decodeIfPresent([String: [String: Bool]].self, forKey: .rowMarks)) ?? [:]
         homeByTimes = (try? container.decodeIfPresent([String: Int].self, forKey: .homeByTimes)) ?? [:]
         screenTimeCaps = (try? container.decodeIfPresent([String: Int].self, forKey: .screenTimeCaps)) ?? [:]
     }
@@ -150,7 +126,7 @@ extension GameSnapshot {
 
 /// A promise the player signs on purpose, checked each quest week until an end date the player picks.
 /// It cannot be changed or cancelled before the end date. It is one of two kinds:
-/// - a habit (a Systems row or one the player types in) that must pass on at least `daysPerWeek` days a week;
+/// - a habit the app checks (Home by, Screen Time, or Stretching) that must pass on at least `daysPerWeek` days a week;
 /// - body weight on the right side of a straight line from the start weight to the target.
 /// The player picks the punishment at signing; the app takes it for each broken week. No partners: the app enforces it.
 struct Contract: Codable, Equatable, Identifiable {
@@ -295,9 +271,7 @@ struct Contract: Codable, Equatable, Identifiable {
         if endDayKey <= QuestDay.key(byAddingDays: 6, to: startDayKey) { return "Pick an end date at least a week away." }
         if kind == .habit {
             guard let habitKey, !habitKey.isEmpty else { return "Pick a habit." }
-            let name = (habitName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if name.isEmpty { return "Type a name for the habit." }
-            if name.count > CustomHabit.maxNameLength { return "Keep the habit name to \(CustomHabit.maxNameLength) characters." }
+            if !ContractHabits.isChecked(habitKey) { return "Pick a habit from the list." }
             if !(1...7).contains(daysPerWeek) { return "Pick 1 to 7 days a week." }
             return nil
         }
@@ -356,12 +330,18 @@ enum ContractHabits {
     static let screenTime = "screenTime"
     static let log = "log"
     static let stretching = "stretching"
-    /// A new habit, typed in at signing. Signing turns it into a custom habit and a Systems row.
-    static let new = "new"
+    /// The key of the hand-marked Stretching row. A contract signed on it reads the Stretching rows of the quest days.
+    static let stretchingRow = "row:stretching"
 
-    /// Key and name of each habit the player can pick, in Systems order, then "New habit".
+    /// Key and name of each habit the player can pick: the ones the app checks by itself.
     static func options(_ habits: HabitState) -> [(key: String, name: String)] {
-        [(homeBy, "Home by")] + habits.allHandHabits.filter { $0.endDay == nil }.map { ($0.id, $0.name) } + [(new, "New habit…")]
+        [(homeBy, "Home by"), (screenTime, ScreenTime.title), (stretching, DailyStretch.title)]
+    }
+
+    /// True for a habit the app can judge. A contract on a hand-marked habit (removed with the Habits page) is not
+    /// judged: nothing can mark it now, so no week of it can break.
+    static func isChecked(_ key: String) -> Bool {
+        [homeBy, screenTime, log, stretching, stretchingRow].contains(key)
     }
 
     /// Where the day's pass comes from, in words.
@@ -370,8 +350,8 @@ enum ContractHabits {
         case homeBy: "The app checks it from your location at your Home by time. A day with no Home by row fails."
         case screenTime: "The app checks it from the Screen Time row."
         case log: "A day passes when you write the log."
-        case stretching: "The app checks it from the Stretching row (Hevy)."
-        default: "You mark each day Pass or Fail on the Systems page. A day you do not mark fails."
+        case stretching, stretchingRow: "The app checks it from the Stretching row (Hevy)."
+        default: "This habit was marked by hand on the Habits page, which is gone. The app no longer judges it."
         }
     }
 }
@@ -384,11 +364,9 @@ extension GameSnapshot {
         case ContractHabits.homeBy: return rows.contains { $0.method == .homeBy && $0.status == .completed }
         case ContractHabits.screenTime: return rows.contains { $0.method == .screenTimeLimit && $0.status == .completed }
         case ContractHabits.log: return habits.log[dayKey] != nil
-        case ContractHabits.stretching: return rows.contains { $0.params[DailyStretch.dayParam] != nil && $0.status == .completed }
-        default:
-            // A hand habit: a past day without a mark has its default (fail, or pass for a limit habit).
-            guard let habit = habits.allHandHabits.first(where: { $0.id == key }) else { return false }
-            return habit.passed(on: dayKey, marks: habits.marks(habit), today: QuestDay.key(byAddingDays: 1, to: dayKey)) == true
+        case ContractHabits.stretching, ContractHabits.stretchingRow:
+            return rows.contains { $0.params[DailyStretch.dayParam] != nil && $0.status == .completed }
+        default: return false
         }
     }
 
@@ -406,21 +384,10 @@ extension GameSnapshot {
         contract.habitName = contract.habitName?.trimmingCharacters(in: .whitespacesAndNewlines)
         if contract.kind == .bodyWeight { contract.habitKey = nil; contract.habitName = nil }
         if let problem = contract.problem { return problem }
-        // A new habit must not share a name with a Systems row.
-        let isNew = contract.kind == .habit && contract.habitKey == ContractHabits.new
-        if isNew, let name = contract.habitName,
-           ContractHabits.options(habits).contains(where: { $0.key != ContractHabits.new && $0.name.lowercased() == name.lowercased() }) {
-            return "\(name) is already a Systems row. Pick it from the list."
-        }
-        if let active = habits.contracts.last(where: { $0.kind == contract.kind && $0.habitKey == contract.habitKey && $0.isActive(on: bundle.dayKey) }),
-           !isNew {
+        if contract.kind == .habit, let key = contract.habitKey { contract.habitName = ContractHabits.options(habits).first { $0.key == key }?.name ?? contract.habitName }
+        if let active = habits.contracts.last(where: { $0.kind == contract.kind && $0.habitKey == contract.habitKey && $0.isActive(on: bundle.dayKey) }) {
             return "A contract on \(active.kind == .habit ? active.habitName ?? "this habit" : "body weight") is already active. "
                 + "It ends on \(Contract.dateText(active.endDayKey))."
-        }
-        if isNew, let name = contract.habitName {
-            let custom = CustomHabit(id: contract.id, name: name, createdDayKey: bundle.dayKey)
-            habits.customHabits.append(custom)
-            contract.habitKey = custom.handHabit.id
         }
         habits.contracts.append(contract)
         return nil
@@ -463,6 +430,7 @@ extension GameSnapshot {
         var broken: [Contract] = []
         for index in habits.contracts.indices {
             let contract = habits.contracts[index]
+            if contract.kind == .habit, !ContractHabits.isChecked(contract.habitKey ?? "") { continue }
             for period in contract.periods where period.end < today && !contract.checks.contains(where: { $0.endDayKey == period.end }) {
                 if contract.kind == .habit {
                     var day = period.start
@@ -697,7 +665,8 @@ extension GameSnapshot {
 
 // MARK: - Systems view
 
-/// The habits as streaks, the 1% steps of each day, ahead of the levels. One row a habit, one dot a day for 28 days.
+/// The rows the app checks by itself as streaks, one dot a day for 28 days: Home by, Screen Time, and Stretching.
+/// The Home Screen widget shows them. The Habits page that also showed them was removed on 2026-12-14.
 enum SystemsView {
     static let days = 28
 
@@ -711,24 +680,7 @@ enum SystemsView {
         var marks: [Mark]
         /// The quest day of each mark, oldest first.
         var dayKeys: [String] = []
-        /// Set when the player marks each day by hand: a tap picks Pass or Fail.
-        var handHabit: HandHabit? = nil
-        /// Shown in place of the streak when set: "1/2 travel days".
-        var summary: String? = nil
-        /// Today's quest day. Only today can be marked by hand.
-        var today: String? = nil
-        var id: String { handHabit?.id ?? name }
-
-        /// Passes out of the days the habit was judged: done or missed, up to the 28 days in view.
-        /// Nil before its first judged day. A day not judged yet, like today before its mark, does not count.
-        var passRate: Double? {
-            let judged = marks.filter { $0 != .none }
-            guard !judged.isEmpty else { return nil }
-            return Double(judged.filter { $0 == .done }.count) / Double(judged.count)
-        }
-
-        /// Active: a pass rate of 90% or more over the judged days in view.
-        var isActive: Bool { (passRate ?? 0) >= SystemsView.activeRate }
+        var id: String { name }
 
         /// Done days in a row, ending today or yesterday (today may still be open).
         var streak: Int {
@@ -737,9 +689,6 @@ enum SystemsView {
             return marks.reversed().prefix { $0 == .done }.count
         }
     }
-
-    /// The pass rate a habit needs to count as active.
-    static let activeRate = 0.9
 
     static func tracks(_ game: GameSnapshot) -> [Track] {
         let today = game.bundle.dayKey
@@ -753,170 +702,14 @@ enum SystemsView {
             if list.allSatisfy({ $0.status == .completed }) { return .done }
             return key == today && !list.contains(where: { $0.status == .failed }) ? .none : .missed
         }
-        // A hand-marked day shows its mark. A past day without one fails; today stays open until marked.
-        // Days before the rule started stay dim.
-        func hand(_ habit: HandHabit) -> Track {
-            let saved = game.habits.marks(habit)
-            // A limit habit shows this quest week, Monday to Sunday, and the days used.
-            let week = RestDays.weekKey(of: today)
-            let days = habit.weeklyLimit == nil ? keys : (0..<7).map { QuestDay.key(byAddingDays: $0, to: week) }
-            // Screen Time and Stretching were checked by the app before they were marked by hand: those days keep the app's mark.
-            let checked = HandHabit.recordMatch(habit.id)
-            let marks = days.map { key -> Mark in
-                if key > today { return .none }
-                if key < habit.firstDay, let checked { return mark(key, checked) }
-                return habit.passed(on: key, marks: saved, today: today).map { $0 ? .done : .missed } ?? .none
-            }
-            let summary = habit.weeklyLimit.map { limit in
-                "\(saved.filter { $0.value && $0.key >= week && $0.key <= today }.count)/\(limit) days"
-            }
-            return Track(name: habit.name, marks: marks, dayKeys: days, handHabit: habit, summary: summary, today: today)
-        }
         // Home by: a new time starts a new streak, so the days before it stay dim.
         let homeStart = game.habits.homeByStreakStart(on: today)
         let home = Track(name: HomeBy.title(game.habits.homeByMinutes(on: today)), marks: keys.map { key in
             homeStart.map { key < $0 } == true ? .none : mark(key) { $0.method == .homeBy }
-        })
-        let screen = Track(name: ScreenTime.title, marks: keys.map { mark($0) { $0.method == .screenTimeLimit } })
-        return [home, screen] + game.habits.handHabits(on: today).map(hand)
-    }
-}
-
-/// A habit the player marks by hand on the systems view: tap a day, then Pass or Fail. A past day without a mark fails.
-/// The built-in ones, the custom ones typed in for a contract (id "custom:<uuid>"), and the ones added in the habit
-/// editor (id "row:<uuid>"). The editor saves the whole list in `HabitState.habitRows`.
-struct HandHabit: Codable, Hashable {
-    var id: String
-    var name: String
-    /// The first quest day the habit counts. Earlier days stay dim.
-    var firstDay: String
-    /// Set for a limit habit (Traveling): a mark means the day was used (traveled), up to this many days a quest week.
-    /// A used day within the limit passes, one past it fails, and a day without a mark passes.
-    var weeklyLimit: Int? = nil
-    /// The first ending day whose fail opens the penalty. Nil: a fail never opens one.
-    var penaltyFrom: String? = nil
-    /// The first day a fail no longer opens the penalty, after the player turned it off.
-    var penaltyEnd: String? = nil
-    /// The first day the row is gone, after the player removed it. Earlier days still count.
-    var endDay: String? = nil
-
-    /// The two choices of the tap dialog: the label for true, then for false.
-    var choices: (yes: String, no: String) { weeklyLimit == nil ? ("Pass", "Fail") : ("Did it", "Did not") }
-
-    /// The row is on the Systems page on this day: it was not removed before it.
-    func isShown(on dayKey: String) -> Bool { endDay.map { dayKey < $0 } ?? true }
-
-    /// A fail on this day opens the penalty (with the rule of two misses in a row).
-    func opensPenalty(on dayKey: String) -> Bool {
-        guard let penaltyFrom, dayKey >= penaltyFrom, dayKey >= firstDay, isShown(on: dayKey) else { return false }
-        return penaltyEnd.map { dayKey < $0 } ?? true
-    }
-
-    /// The penalty setting from tomorrow on: on, unless it is off or was turned off.
-    var penaltyOnFromTomorrow: Bool { penaltyFrom != nil && penaltyEnd == nil }
-
-    /// The day's pass from the marks. Nil for a day with no mark that is still open (today) or before the first day.
-    func passed(on dayKey: String, marks: [String: Bool], today: String) -> Bool? {
-        if dayKey < firstDay { return nil }
-        if let limit = weeklyLimit {
-            if marks[dayKey] != true { return dayKey < today || marks[dayKey] == false ? true : nil }
-            let week = RestDays.weekKey(of: dayKey)
-            let used = marks.filter { $0.value && $0.key >= week && $0.key <= dayKey }.count
-            return used <= limit
-        }
-        if let mark = marks[dayKey] { return mark }
-        return dayKey < today ? false : nil
-    }
-
-    static let builtInFirstDay = "2026-11-18"
-    static let noEatingOut = HandHabit(id: "noEatingOut", name: "No eating out", firstDay: builtInFirstDay, penaltyFrom: penaltyFirstDay)
-    static let noCaffeine = HandHabit(id: "noCaffeine", name: "No caffeine", firstDay: builtInFirstDay, penaltyFrom: penaltyFirstDay)
-    static let wholeFoods = HandHabit(id: "wholeFoods", name: "Only whole foods", firstDay: builtInFirstDay, penaltyFrom: penaltyFirstDay)
-    /// Two study blocks of 1 hour each. Added 2026-11-19: that day shows its mark, but only from 2026-11-20 a fail opens the penalty.
-    static let study = HandHabit(id: "study", name: "Study (2× 1 h blocks)", firstDay: "2026-11-19", penaltyFrom: "2026-11-20")
-    static let builtIns = [noEatingOut, noCaffeine, wholeFoods, study]
-    /// The day Screen Time and Stretching became hand-marked rows. Earlier days keep the app's mark.
-    static let handMarkedFrom = "2026-11-21"
-    static let stretching = HandHabit(id: rowPrefix + "stretching", name: DailyStretch.title, firstDay: handMarkedFrom)
-    /// Rows every list holds first, until the player removes them.
-    static let systemRows = [stretching]
-    /// Screen Time was a hand-marked row for a few hours on 2026-11-21. It is checked by the app again.
-    static let retiredIds: Set<String> = [rowPrefix + "screenTime"]
-
-    /// For the rows the app checked before they were marked by hand: the day's quest rows that held them.
-    static func recordMatch(_ id: String) -> ((QuestRecord) -> Bool)? {
-        switch id {
-        case stretching.id: { $0.params[DailyStretch.dayParam] != nil }
-        default: nil
-        }
-    }
-    /// The first ending day whose failed habit opens the penalty (added 2026-11-19).
-    static let penaltyFirstDay = "2026-11-19"
-    static let customPrefix = "custom:"
-    /// Rows added in the habit editor.
-    static let rowPrefix = "row:"
-}
-
-/// A habit the player typed in when signing a contract. It stays a Systems row after the contract ends.
-struct CustomHabit: Codable, Equatable, Identifiable {
-    var id: String
-    var name: String
-    var createdDayKey: String
-    /// By quest day: true passed, false failed.
-    var marks: [String: Bool] = [:]
-
-    static let maxNameLength = 40
-
-    var handHabit: HandHabit { HandHabit(id: HandHabit.customPrefix + id, name: name, firstDay: createdDayKey) }
-}
-
-extension HabitState {
-    /// Every hand-marked row, removed ones too, in the player's order. Contract habits the list does not hold yet
-    /// come last. Removed rows still count for the days before they went.
-    var allHandHabits: [HandHabit] {
-        let saved = (habitRows ?? HandHabit.builtIns).filter { !HandHabit.retiredIds.contains($0.id) }
-        let rows = HandHabit.systemRows.filter { row in !saved.contains { $0.id == row.id } } + saved
-        return rows + customHabits.map(\.handHabit).filter { custom in !rows.contains { $0.id == custom.id } }
-    }
-
-    /// The rows on the Systems page on `dayKey`.
-    func handHabits(on dayKey: String) -> [HandHabit] { allHandHabits.filter { $0.isShown(on: dayKey) } }
-
-    func marks(_ habit: HandHabit) -> [String: Bool] { marks(id: habit.id) }
-
-    func marks(id: String) -> [String: Bool] {
-        switch id {
-        case HandHabit.noEatingOut.id: return eatOutMarks
-        case HandHabit.noCaffeine.id: return caffeineMarks
-        case HandHabit.wholeFoods.id: return wholeFoodsMarks
-        case HandHabit.study.id: return studyMarks
-        case _ where id.hasPrefix(HandHabit.rowPrefix): return rowMarks[id] ?? [:]
-        default:
-            let custom = id.hasPrefix(HandHabit.customPrefix) ? String(id.dropFirst(HandHabit.customPrefix.count)) : id
-            return customHabits.first { $0.id == custom }?.marks ?? [:]
-        }
-    }
-}
-
-extension GameSnapshot {
-    /// Marks a day of a hand habit: true passed, false failed. Days after today cannot be marked.
-    /// Built-in marks older than 60 days are dropped; a custom habit keeps 400 days for its contracts.
-    mutating func setHandMark(_ habit: HandHabit, _ dayKey: String, passed: Bool) {
-        guard dayKey <= bundle.dayKey else { return }
-        var marks = habits.marks(habit)
-        marks[dayKey] = passed
-        switch habit.id {
-        case HandHabit.noEatingOut.id: habits.eatOutMarks = marks.filter { $0.key >= QuestDay.key(byAddingDays: -60, to: bundle.dayKey) }
-        case HandHabit.noCaffeine.id: habits.caffeineMarks = marks.filter { $0.key >= QuestDay.key(byAddingDays: -60, to: bundle.dayKey) }
-        case HandHabit.wholeFoods.id: habits.wholeFoodsMarks = marks.filter { $0.key >= QuestDay.key(byAddingDays: -60, to: bundle.dayKey) }
-        case HandHabit.study.id: habits.studyMarks = marks.filter { $0.key >= QuestDay.key(byAddingDays: -60, to: bundle.dayKey) }
-        case _ where habit.id.hasPrefix(HandHabit.rowPrefix):
-            habits.rowMarks[habit.id] = marks.filter { $0.key >= QuestDay.key(byAddingDays: -400, to: bundle.dayKey) }
-        default:
-            let custom = String(habit.id.dropFirst(HandHabit.customPrefix.count))
-            guard let index = habits.customHabits.firstIndex(where: { $0.id == custom }) else { return }
-            habits.customHabits[index].marks = marks.filter { $0.key >= QuestDay.key(byAddingDays: -400, to: bundle.dayKey) }
-        }
+        }, dayKeys: keys)
+        let screen = Track(name: ScreenTime.title, marks: keys.map { mark($0) { $0.method == .screenTimeLimit } }, dayKeys: keys)
+        let stretching = Track(name: DailyStretch.title, marks: keys.map { mark($0) { $0.params[DailyStretch.dayParam] != nil } }, dayKeys: keys)
+        return [home, screen, stretching]
     }
 }
 
@@ -975,44 +768,14 @@ enum HabitRules {
         if lock.morningLockOn(now: seven.addingTimeInterval(-60)) || !lock.morningLockOn(now: seven) {
             errors.append("the morning lock should hold from 7:00")
         }
-        // A failed built-in habit opens the penalty as its day ends. Stretching never does.
+        // No hand-marked habit is left: two ended days with nothing marked open no penalty. Stretching never does.
         if let thursday = QuestDay.date(from: "2026-11-19"), let friday = QuestDay.date(from: "2026-11-20") {
             var day = GameSnapshot.fresh(catalog: catalog, now: thursday.addingTimeInterval(9 * 3600))
-            for habit in HandHabit.builtIns where habit.weeklyLimit == nil { day.setHandMark(habit, day.bundle.dayKey, passed: true) }
-            if !day.failedHabits(on: day.bundle.dayKey).isEmpty { errors.append("passed habits and no travel should not fail") }
-            day.setHandMark(.noCaffeine, day.bundle.dayKey, passed: false)
-            if day.failedHabits(on: day.bundle.dayKey).map(\.id) != [HandHabit.noCaffeine.id] { errors.append("a Fail mark should fail its habit") }
-            var unmarked = day
-            unmarked.habits.wholeFoodsMarks = [:]
-            unmarked.setHandMark(.noCaffeine, unmarked.bundle.dayKey, passed: true)
-            if unmarked.failedHabits(on: unmarked.bundle.dayKey).map(\.id) != [HandHabit.wholeFoods.id] { errors.append("a day left unmarked should fail") }
-            // One miss is free. A second miss in a row opens the penalty, and the third starts a new pair.
+            day.bundle.quests = []
             day.refreshIfNeeded(catalog: catalog, now: friday.addingTimeInterval(9 * 3600))
-            if !day.penaltyHabits(on: "2026-11-19").isEmpty { errors.append("one failed habit day should not open the penalty") }
-            for habit in HandHabit.builtIns where habit.weeklyLimit == nil { day.setHandMark(habit, day.bundle.dayKey, passed: true) }
-            day.setHandMark(.noCaffeine, day.bundle.dayKey, passed: false)
-            var passedBetween = day
-            passedBetween.setHandMark(.noCaffeine, "2026-11-19", passed: true)
-            if !passedBetween.penaltyHabits(on: day.bundle.dayKey).isEmpty { errors.append("a pass between two misses should reset the count") }
+            day.bundle.quests = []
             day.refreshIfNeeded(catalog: catalog, now: friday.addingTimeInterval(33 * 3600))
-            if !day.player.penaltyOpen || PenaltyQuests.rows(in: day.bundle).isEmpty || day.penaltyHabits(on: "2026-11-20").map(\.id) != [HandHabit.noCaffeine.id] {
-                errors.append("a habit failed two days in a row should open the penalty")
-            }
-            for habit in HandHabit.builtIns where habit.weeklyLimit == nil { day.setHandMark(habit, day.bundle.dayKey, passed: habit != .noCaffeine) }
-            if !day.penaltyHabits(on: day.bundle.dayKey).isEmpty { errors.append("a third miss in a row should start a new pair") }
-            day.refreshIfNeeded(catalog: catalog, now: friday.addingTimeInterval(57 * 3600))
-            for habit in HandHabit.builtIns where habit.weeklyLimit == nil { day.setHandMark(habit, day.bundle.dayKey, passed: habit != .noCaffeine) }
-            if day.penaltyHabits(on: day.bundle.dayKey).map(\.id) != [HandHabit.noCaffeine.id] {
-                errors.append("a fourth miss in a row should open the next penalty")
-            }
-            if !day.failedHabits(on: "2026-11-18").isEmpty { errors.append("days before the rule should not fail") }
-            // Study shows a Fail on its first day, but the penalty starts the next day.
-            var study = GameSnapshot.fresh(catalog: catalog, now: thursday.addingTimeInterval(9 * 3600))
-            for habit in HandHabit.builtIns where habit.weeklyLimit == nil { study.setHandMark(habit, study.bundle.dayKey, passed: true) }
-            study.setHandMark(.study, study.bundle.dayKey, passed: false)
-            if SystemsView.tracks(study).first(where: { $0.handHabit == .study })?.marks.last != .missed || !study.failedHabits(on: study.bundle.dayKey).isEmpty {
-                errors.append("a Study Fail on 2026-11-19 should show red and not open the penalty")
-            }
+            if day.player.penaltyOpen { errors.append("days with nothing marked should open no penalty: no hand habit is left") }
             var stretch = QuestBundle.empty
             stretch.quests = [DailyStretch.quest(mode: .performanceTraining, now: thursday)]
             if !stretch.openRequired.isEmpty { errors.append("an open Stretching row should not open a penalty") }
@@ -1079,40 +842,41 @@ enum HabitRules {
             errors.append("a taken rest day should leave one fewer this week")
         }
 
-        // A habit contract: a new typed habit becomes a Systems row; a week passes with enough marked days; the picked
-        // punishment is taken: 2 tokens owed and the penalty run opened.
+        // A habit contract: only a habit the app checks can be picked. A week of Home by with no Home by row breaks,
+        // and the picked punishment is taken: 2 tokens owed and the penalty run opened.
         var habitSigner = GameSnapshot.fresh(catalog: catalog, now: monday)
         habitSigner.player.fullRecoveryBank = 0
         let habitDraft = Contract(id: "h1", kind: .habit, startDayKey: "", endDayKey: QuestDay.key(byAddingDays: 20, to: today), signedAt: monday,
-                                  habitKey: ContractHabits.new, habitName: "  Read 20 pages ", daysPerWeek: 5,
+                                  habitKey: ContractHabits.homeBy, habitName: "Home by", daysPerWeek: 5,
                                   punishment: Punishment(tokens: 2, penaltyRun: true))
         var noPunishment = habitDraft
         noPunishment.punishment = Punishment()
-        var duplicate = habitDraft
-        duplicate.habitName = "no caffeine"
-        if habitSigner.signContract(noPunishment, now: monday) == nil || habitSigner.signContract(duplicate, now: monday) == nil
+        var typed = habitDraft
+        typed.habitKey = "new"
+        typed.habitName = "Read 20 pages"
+        if habitSigner.signContract(noPunishment, now: monday) == nil || habitSigner.signContract(typed, now: monday) == nil
             || habitSigner.signContract(habitDraft, now: monday) != nil {
-            errors.append("a habit contract needs a punishment and a new name, and should then sign")
+            errors.append("a habit contract needs a punishment and a habit the app checks, and should then sign")
         }
-        let reading = habitSigner.habits.customHabits.first?.handHabit
-        let habitContract = habitSigner.habits.contracts.last
-        if reading?.name != "Read 20 pages" || habitContract?.habitKey != reading?.id
-            || SystemsView.tracks(habitSigner).contains(where: { $0.handHabit?.id == reading?.id }) != true
-            || habitContract?.requiredDays(start: today, end: QuestDay.key(byAddingDays: 6, to: today)) != 5
-            || habitContract?.requiredDays(start: today, end: QuestDay.key(byAddingDays: 2, to: today)) != 3 {
-            errors.append("a new habit should become a Systems row, and a short week should need its share of days")
+        if ContractHabits.options(habitSigner.habits).map(\.key) != [ContractHabits.homeBy, ContractHabits.screenTime, ContractHabits.stretching]
+            || habitSigner.habits.contracts.last?.requiredDays(start: today, end: QuestDay.key(byAddingDays: 2, to: today)) != 3 {
+            errors.append("the contract habits should be Home by, Screen Time, and Stretching, and a short week should need its share of days")
         }
-        if let reading {
-            for offset in 0..<5 { habitSigner.bundle.dayKey = QuestDay.key(byAddingDays: offset, to: today); habitSigner.setHandMark(reading, habitSigner.bundle.dayKey, passed: true) }
-            habitSigner.bundle.dayKey = QuestDay.key(byAddingDays: 7, to: today)
-            let keptWeek = habitSigner.judgeContracts(now: weekTwo, catalog: catalog)
-            habitSigner.bundle.dayKey = QuestDay.key(for: weekThree)
-            let brokenWeek = habitSigner.judgeContracts(now: weekThree, catalog: catalog)
-            let checks = habitSigner.habits.contracts.last?.checks ?? []
-            if !keptWeek.isEmpty || brokenWeek.count != 1 || checks.map(\.kept) != [true, false] || checks.first?.passedDays != 5
-                || habitSigner.habits.tokenDebt != 2 || !habitSigner.player.penaltyOpen {
-                errors.append("a 5-of-7 habit week should pass with 5 marks, and a week with none should take the picked punishment, got \(checks)")
-            }
+        habitSigner.bundle.dayKey = QuestDay.key(byAddingDays: 7, to: today)
+        let brokenWeek = habitSigner.judgeContracts(now: weekTwo, catalog: catalog)
+        if brokenWeek.count != 1 || habitSigner.habits.contracts.last?.checks.map(\.kept) != [false]
+            || habitSigner.habits.tokenDebt != 2 || !habitSigner.player.penaltyOpen {
+            errors.append("a Home by week with no Home by row should break and take the picked punishment")
+        }
+        // A contract saved on a removed hand-marked habit is not judged: nothing can mark it, so it cannot break.
+        var oldHabit = GameSnapshot.fresh(catalog: catalog, now: monday)
+        oldHabit.player.fullRecoveryBank = 0
+        oldHabit.habits.contracts = [Contract(id: "o1", kind: .habit, startDayKey: today, endDayKey: QuestDay.key(byAddingDays: 20, to: today),
+                                              signedAt: monday, habitKey: "noCaffeine", habitName: "No caffeine", daysPerWeek: 7)]
+        oldHabit.bundle.dayKey = QuestDay.key(for: weekThree)
+        if !oldHabit.judgeContracts(now: weekThree, catalog: catalog).isEmpty || oldHabit.habits.tokenDebt != 0
+            || !(oldHabit.habits.contracts.first?.checks.isEmpty ?? false) {
+            errors.append("a contract on a removed hand habit should not be judged")
         }
         if Punishment(tokens: 1, restDays: 2, penaltyRun: true).text != "1 Full Recovery token, 2 rest days and the penalty 10K run" {
             errors.append("the punishment text is wrong: \(Punishment(tokens: 1, restDays: 2, penaltyRun: true).text)")
@@ -1171,43 +935,16 @@ enum HabitRules {
         if afterNote != "Ate out alone." || noted.habits.log[noted.bundle.dayKey] != nil {
             errors.append("the log should keep a trimmed note and remove an empty one")
         }
-        // Systems view: 28 days a habit (7 for a weekly limit). The log has no row: it is not written from the app.
+        // Systems view (the widget): 28 days each of Home by, Screen Time, and Stretching.
         let tracked = GameSnapshot.fresh(catalog: catalog, now: monday)
         let tracks = SystemsView.tracks(tracked)
-        if tracks.map(\.name) != ["Home by 9 pm", "Screen Time", "Stretching", "No eating out", "No caffeine", "Only whole foods",
-                                    "Study (2× 1 h blocks)"]
-            || tracks.contains(where: { $0.marks.count != ($0.handHabit?.weeklyLimit == nil ? SystemsView.days : 7) }) {
-            errors.append("the systems view should show 7 habits of 28 days, got \(tracks.map(\.name))")
+        if tracks.map(\.name) != ["Home by 9 pm", "Screen Time", "Stretching"] || tracks.contains(where: { $0.marks.count != SystemsView.days }) {
+            errors.append("the systems view should show 3 rows of 28 days, got \(tracks.map(\.name))")
         }
-        // Active: 90% or more of the judged days passed. Days with no mark do not count.
-        let ninety = SystemsView.Track(name: "a", marks: [.none, .none] + Array(repeating: .done, count: 9) + [.missed])
-        let eighty = SystemsView.Track(name: "b", marks: Array(repeating: .done, count: 8) + [.missed, .missed, .none])
-        let unjudged = SystemsView.Track(name: "c", marks: [.none, .none])
-        if ninety.passRate != 0.9 || !ninety.isActive || eighty.isActive || unjudged.passRate != nil || unjudged.isActive {
-            errors.append("a habit should be active at a 90% pass rate of its judged days only")
-        }
-
-        // Hand habits: dim before the first day, red for an unmarked past day, open today until marked, and each mark shows.
-        if SystemsView.tracks(tracked).first(where: { $0.name == "No eating out" })?.marks.allSatisfy({ $0 == .none }) != true {
-            errors.append("No eating out should stay dim before its first day")
-        }
-        if let later = QuestDay.date(from: "2026-11-20") {
-            var ate = GameSnapshot.fresh(catalog: catalog, now: later)
-            for habit in [HandHabit.noEatingOut, .noCaffeine, .wholeFoods] {
-                let start = SystemsView.tracks(ate).first { $0.handHabit == habit }
-                ate.setHandMark(habit, "2026-11-19", passed: true)
-                ate.setHandMark(habit, "2026-11-20", passed: true)
-                let passed = SystemsView.tracks(ate).first { $0.handHabit == habit }
-                ate.setHandMark(habit, "2026-11-20", passed: false)
-                ate.setHandMark(habit, "2026-11-21", passed: true)
-                let failed = SystemsView.tracks(ate).first { $0.handHabit == habit }
-                if start?.marks.suffix(4) != [.none, .missed, .missed, .none] || start?.dayKeys.last != "2026-11-20" || start?.name != habit.name
-                    || passed?.marks.suffix(3) != [.missed, .done, .done] || passed?.streak != 2
-                    || failed?.marks.suffix(2) != [.done, .missed] || failed?.streak != 1
-                    || ate.habits.marks(habit) != ["2026-11-19": true, "2026-11-20": false] {
-                    errors.append("\(habit.name) should fail unmarked past days and show each mark, got \(String(describing: failed?.marks.suffix(4)))")
-                }
-            }
+        // An old save with hand-habit marks still loads.
+        let oldHabits = #"{"eatOutMarks":{"2026-11-19":true},"customHabits":[{"id":"x","name":"Read","createdDayKey":"2026-11-19"}],"homeSet":true}"#
+        if (try? JSONDecoder().decode(HabitState.self, from: Data(oldHabits.utf8)))?.homeSet != true {
+            errors.append("a save with the removed habit marks should still load")
         }
 
         // Day off: Sundays. Work past the grace fails the Screen Time quest; a weekday keeps the 7-hour work cap.

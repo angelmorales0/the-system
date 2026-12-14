@@ -95,7 +95,6 @@ struct GameSnapshot: Codable, Equatable {
         recordQuestDay()
         keepEndedDay()
         recordMissedDayIfNeeded()
-        openPenaltyForFailedHabits()
         let previousTitles = bundle.quests.map(\.title)
         if !previousTitles.isEmpty {
             recentQuestTitles = Array(previousTitles.prefix(8))
@@ -172,40 +171,6 @@ struct GameSnapshot: Codable, Equatable {
     mutating func recordMissedDayIfNeeded() {
         guard missesRequiredSet, PenaltyHold.active(on: bundle.dayKey) else { return }
         player.penaltyOpen = true
-    }
-
-    /// A built-in Systems habit failed on the ending day and on the day before: a Fail mark, no mark, or a travel day
-    /// past the weekly limit. The penalty (the 10K or the burpees) opens, rest day or not. Late work cannot lift it.
-    /// Custom habits are judged by their contracts instead.
-    mutating func openPenaltyForFailedHabits() {
-        guard !penaltyHabits(on: bundle.dayKey).isEmpty else { return }
-        player.penaltyOpen = true
-        endedDay?.monthPenalty = true
-    }
-
-    /// The hand habits with the penalty on that failed on a day that has ended. Days before `HandHabit.penaltyFirstDay`
-    /// or `PenaltyHold.firstDay` never count.
-    func failedHabits(on dayKey: String) -> [HandHabit] {
-        guard dayKey >= HandHabit.penaltyFirstDay, PenaltyHold.active(on: dayKey) else { return [] }
-        let next = QuestDay.key(byAddingDays: 1, to: dayKey)
-        return habits.allHandHabits.filter {
-            $0.opensPenalty(on: dayKey) && $0.passed(on: dayKey, marks: habits.marks($0), today: next) == false
-        }
-    }
-
-    /// The habits whose miss on `dayKey` opens the penalty: the second miss in a row. A third miss in a row starts a new
-    /// pair, so the fourth opens the next penalty. A pass between two misses resets the count.
-    func penaltyHabits(on dayKey: String) -> [HandHabit] {
-        var streaks: [HandHabit: Int] = [:]
-        var key = dayKey
-        var left = Set(failedHabits(on: key))
-        for habit in left { streaks[habit] = 1 }
-        for _ in 0..<366 where !left.isEmpty {
-            key = QuestDay.key(byAddingDays: -1, to: key)
-            left.formIntersection(failedHabits(on: key))
-            for habit in left { streaks[habit, default: 0] += 1 }
-        }
-        return habits.allHandHabits.filter { (streaks[$0] ?? 0) >= 2 && (streaks[$0] ?? 0) % 2 == 0 }
     }
 
     /// True when ending the day now would open a penalty.

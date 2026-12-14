@@ -179,7 +179,6 @@ struct CreateContractView: View {
     @State private var id = UUID().uuidString
     @State private var kind: Contract.Kind = .habit
     @State private var habitKey = ContractHabits.homeBy
-    @State private var newHabitName = ""
     @State private var daysPerWeek = 7
     @State private var startWeight = ""
     @State private var targetWeight = "145"
@@ -203,9 +202,7 @@ struct CreateContractView: View {
 
     private var options: [(key: String, name: String)] { ContractHabits.options(store.snapshot.habits) }
 
-    private var habitName: String {
-        habitKey == ContractHabits.new ? newHabitName : options.first { $0.key == habitKey }?.name ?? ""
-    }
+    private var habitName: String { options.first { $0.key == habitKey }?.name ?? "" }
 
     private var draft: Contract {
         Contract(id: id, kind: kind, startDayKey: store.snapshot.bundle.dayKey, endDayKey: QuestDay.key(for: endDate),
@@ -312,19 +309,6 @@ struct CreateContractView: View {
             }
             .pickerStyle(.menu)
             .accessibilityIdentifier("contractHabitPicker")
-        }
-        if habitKey == ContractHabits.new {
-            VStack(alignment: .leading, spacing: 4) {
-                TextField("Habit name, for example Read 20 pages", text: $newHabitName)
-                    .focused($typing)
-                    .foregroundStyle(QuestLight.ink)
-                    .padding(.horizontal, 8)
-                    .frame(minHeight: 40)
-                    .overlay { Rectangle().stroke(QuestLight.ink.opacity(0.4), lineWidth: 0.8) }
-                Text("It becomes a row on the Systems page. You mark each day Pass or Fail there.")
-                    .font(.caption2)
-                    .foregroundStyle(SystemTheme.muted)
-            }
         }
         Stepper("Days a week: \(daysPerWeek)/7", value: $daysPerWeek, in: 1...7)
             .foregroundStyle(QuestLight.ink)

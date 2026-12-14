@@ -3,6 +3,10 @@
 A plan for new System features, from the notes on *The Courage to Be Disliked* and *Atomic Habits*.
 Nothing here is built yet.
 
+> **2026-12-14:** The Habits page (the Systems streaks and the hand-marked rows No eating out, No caffeine,
+> Only whole foods, Study, and the player's own rows) was removed, with their marks, editor, and penalties.
+> Home by, Screen Time, and Stretching stay; the Home Screen widget still shows their streaks.
+
 ## Design rules
 
 - **Automated first.** Each habit gets data from a source the app already reads (Hevy, Strava, WHOOP,

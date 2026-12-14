@@ -3,23 +3,12 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var store: GameStore
     @Environment(\.scenePhase) private var scenePhase
-    @State private var selectedPage = 0
 
     var body: some View {
-        // A paged TabView stops at the safe area, which leaves white bars above and below
-        // each page. Let it fill the screen; the pages still receive the safe-area insets,
-        // so their backgrounds bleed to the edges while the content stays clear of the notch.
-        TabView(selection: $selectedPage) {
-            // The penalty screen covers every page: their animations pause under it.
-            SystemView()
-                .environment(\.isPageVisible, selectedPage == 0 && store.openPenaltyQuest == nil)
-                .tag(0)
-            StatusSheetView()
-                .environment(\.isPageVisible, selectedPage == 1 && store.openPenaltyQuest == nil)
-                .tag(1)
-        }
-        .tabViewStyle(.page(indexDisplayMode: .never))
-        .ignoresSafeArea()
+        // The quest page is the only page: the Habits page was removed on 2026-12-14.
+        // The penalty screen covers it: its animations pause under it.
+        SystemView()
+            .environment(\.isPageVisible, store.openPenaltyQuest == nil)
         // Once per launch. An open penalty's own cue, a major one, cuts this short.
         .task { SystemSound.launch.play() }
         // The app starts active, so no phase change runs the connection check: run it once at launch.
@@ -27,10 +16,6 @@ struct ContentView: View {
         #if DEBUG && os(iOS)
         // Launch with WIDGET_GALLERY=1 to save every widget design as PNG pages in Documents.
         .task { if ProcessInfo.processInfo.environment["WIDGET_GALLERY"] == "1" { WidgetGallery.export() } }
-        #endif
-        #if DEBUG
-        // A paged TabView ignores its first selection, so the start page is set once it is on screen.
-        .task { selectedPage = Self.startPage }
         #endif
         // Every page draws its own backdrop on top, so this one never needs to move.
         .background { SystemBackground(animated: false) }
@@ -78,16 +63,6 @@ struct ContentView: View {
                 store.checkHomeBy()
             }
         }
-    }
-
-    /// The first page. Launch with `-startPage 1` in DEBUG to open on another page.
-    private static var startPage: Int {
-        #if DEBUG
-        let page = UserDefaults.standard.integer(forKey: "startPage")
-        return (0...1).contains(page) ? page : 0
-        #else
-        return 0
-        #endif
     }
 }
 

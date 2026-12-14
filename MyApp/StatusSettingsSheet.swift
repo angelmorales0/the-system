@@ -38,7 +38,7 @@ struct StatusSettingsSheet: View {
                     if on { SystemSound.systemOpen.play() }
                 }
                 SystemDivider()
-                link("HABITS") { showHabits = true }
+                link("HOME BY & SCREEN TIME") { showHabits = true }
                 link("PENALTY ZONE") { showShields = true }
                 link("SCREEN TIME") { showScreenTime = true }
                 link("APP ICON") { showAppIcon = true }

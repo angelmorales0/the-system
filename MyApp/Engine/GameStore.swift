@@ -384,18 +384,6 @@ final class GameStore: ObservableObject {
         return nil
     }
 
-    /// Marks a day of a hand habit (No eating out, No caffeine, Only whole foods): true passed, false failed.
-    func setHandMark(_ habit: HandHabit, _ dayKey: String, passed: Bool) {
-        var next = snapshot
-        next.setHandMark(habit, dayKey, passed: passed)
-        guard next != snapshot else { return }
-        snapshot = next
-        persist()
-    }
-
-    /// The habit streaks for the systems view.
-    var systemsTracks: [SystemsView.Track] { SystemsView.tracks(snapshot) }
-
     /// Saves the phone's location as home. Home by 9 pm starts with the next day.
     func setHomeHere() {
         guard persistence == .standard else { return }
