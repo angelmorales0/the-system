@@ -131,7 +131,7 @@ enum GymSplit {
         deadHang,
     ])
 
-    static let squat = Day(id: "squat", name: "Squat Day", focus: "Lower body: squat, quads, hamstrings, hips, side delts, grip, and core", lowerBody: true, exercises: [
+    static let squat = Day(id: "squat", name: "Squat Day", focus: "Lower body: squat, quads, hamstrings, hips, side delts, and core", lowerBody: true, exercises: [
         lift("Squat", .main, 2, 1...5, target: "Squat", aliases: StrengthLevel.squat.aliases),
         // Sets count both legs: 1 per leg.
         lift("Bulgarian Split Squat", .accessory, 2, 8...12, target: "Bulgarian split squat", aliases: StrengthLevel.bulgarianSplitSquat.aliases),
@@ -171,7 +171,7 @@ enum GymSplit {
     ])
 
     /// Was Deadlift Day. The id stays "deadlift", so the saved days and goals still find it.
-    static let deadlift = Day(id: "deadlift", name: "Lower Day", focus: "Lower body: deadlift, quads, hamstrings, hips, plus upper chest, side delts, and grip", lowerBody: true, exercises: [
+    static let deadlift = Day(id: "deadlift", name: "Lower Day", focus: "Lower body: deadlift, quads, hamstrings, hips, plus upper chest, side delts, and core", lowerBody: true, exercises: [
         // The heavy hinge first, while fresh.
         lift("Deadlift", .main, 2, 3...5, target: StrengthLevel.deadlift.category, aliases: StrengthLevel.deadlift.aliases,
              note: "Conventional deadlift. One top set at about RPE 8, then a back-off set. Brace hard; stop before form breaks."),
